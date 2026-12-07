@@ -5,6 +5,7 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 import * as serializerMarkers from "../errors/serializer-markers.js";
+import { longSentenceBaseline } from "./long-sentences.fixture.js";
 
 const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -220,6 +221,109 @@ describe("prose", () => {
               : [],
           ),
       );
+
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("long sentences in the documentation", () => {
+  const maxWords = 25;
+  const markdownFiles = files.filter(
+    (path) =>
+      ["README.md", "MIGRATION.md", "CHANGELOG.md"].includes(path) ||
+      /^(docs|skills|proposals)\/.*\.md$/.test(path),
+  );
+
+  /** The prose of a Markdown file, one entry per paragraph or list item. */
+  function proseUnits(markdown: string): string[] {
+    return markdown
+      .replace(/```[\s\S]*?```/g, "")
+      .replace(/`[^`\n]*`/g, "code")
+      .replace(/\]\([^)]*\)/g, "]")
+      .split(/\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)/)
+      .filter((unit) => !/^\s*(#|\||<|>|:::|---)/.test(unit))
+      .map((unit) => unit.replace(/\s+/g, " ").trim());
+  }
+
+  function longSentenceCount(path: string): number {
+    return proseUnits(readRepositoryFile(path))
+      .flatMap((unit) => unit.split(/(?<=[.!?])\s+/))
+      .filter((sentence) => sentence.split(" ").length > maxWords).length;
+  }
+
+  it(`adds no sentence of more than ${maxWords} words`, () => {
+    const counts = Object.fromEntries(
+      markdownFiles
+        .map((path) => [path, longSentenceCount(path)] as const)
+        .filter(([, count]) => count > 0),
+    );
+
+    expect(counts).toEqual(longSentenceBaseline);
+  });
+});
+
+describe("scripts", () => {
+  it("gives every script in scripts/ a test, except the scripts that predate the rule", () => {
+    const tests = files
+      .filter(
+        (path) =>
+          path.startsWith("src/__tests__/") &&
+          path !== "src/__tests__/repository-conventions.test.ts",
+      )
+      .map(readRepositoryFile)
+      .join("\n");
+
+    const untested = files
+      .filter((path) => /^scripts\/[^/]+\.(mjs|cjs|js|ts)$/.test(path))
+      .map((path) => path.slice("scripts/".length))
+      .filter((name) => !tests.includes(name));
+
+    expect(untested).toEqual([
+      "benchmark-log-serialization.mjs",
+      "changelog-section.mjs",
+      "runtime-smoke.mjs",
+      "verify-dist.mjs",
+      "verify-doc-links.mjs",
+      "verify-doc-snippets.mjs",
+      "verify-packed-consumer.mjs",
+    ]);
+  });
+});
+
+describe("pure annotations", () => {
+  it("puts a pure annotation only in front of a call or a construction", () => {
+    const offenders = sourceFiles.flatMap((path) => {
+      const text = readRepositoryFile(path);
+      const source = ts.createSourceFile(
+        path,
+        text,
+        ts.ScriptTarget.Latest,
+        true,
+      );
+      const annotated = new Map<number, ts.SyntaxKind[]>();
+      for (const match of text.matchAll(/\/\*\s*[#@]__PURE__\s*\*\//g)) {
+        const end = (match.index ?? 0) + match[0].length;
+        annotated.set(
+          end + (/^\s*/.exec(text.slice(end))?.[0].length ?? 0),
+          [],
+        );
+      }
+      const visit = (node: ts.Node): void => {
+        annotated.get(node.getStart(source))?.push(node.kind);
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+      return [...annotated]
+        .filter(
+          ([, kinds]) =>
+            !kinds.includes(ts.SyntaxKind.CallExpression) &&
+            !kinds.includes(ts.SyntaxKind.NewExpression),
+        )
+        .map(
+          ([position]) =>
+            `${path}:${source.getLineAndCharacterOfPosition(position).line + 1}`,
+        );
+    });
 
     expect(offenders).toEqual([]);
   });
