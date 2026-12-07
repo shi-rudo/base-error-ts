@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+# A commit carries the identity of its human author and no trace of an AI
+# model: no co-author trailer and no generated-by line.
+if grep -qiE '^(co-authored-by:.*(claude|anthropic|openai|copilot|gpt|gemini|cursor)|.*generated (with|by) .*(claude|ai\b|copilot|codex))' "$1"; then
+  echo >&2 "commit-msg: remove the AI attribution line from the commit message."
+  exit 1
+fi
