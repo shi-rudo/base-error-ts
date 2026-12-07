@@ -13,8 +13,8 @@ no test or build from this task ran during measurement.
 | 100-node cause chain | none | 140.37 | 172.72 | 221.67 |
 | 100-node cause chain | deny secret | 322.63 | 407.20 | 458.36 |
 
-The initial bounded walker is slower on these ordinary inputs: about 28–30% for the two
-larger unredacted cases versus `dfe8c4e`, and about 12–13% with the sticky policy.
+The initial bounded walker is slower on these ordinary inputs: about 28 to 30% for the two
+larger unredacted cases versus `dfe8c4e`, and about 12 to 13% with the sticky policy.
 The shallow case rises from 3.47 to 5.10 microseconds without redaction.
 These are whole-log measurements, not an isolated comparison of copy algorithms.
 
@@ -42,8 +42,8 @@ implementation. Both revisions were bundled with the same esbuild invocation.
 | 100-node cause chain | none | 220.95 | 199.24 |
 | 100-node cause chain | deny secret | 457.61 | 432.60 |
 
-The larger unredacted cases take about 10–12% less time than `fae6274` in this run.
-The sticky cases take about 5–6% less time. The standalone contract inspector is
+The larger unredacted cases take about 10 to 12% less time than `fae6274` in this run.
+The sticky cases take about 5 to 6% less time. The standalone contract inspector is
 not called by the logging path and is not included in these timings.
 The tables come from separate runs; compare revisions within each table.
 
@@ -67,7 +67,7 @@ and esbuild settings. The inspector is still outside the logging path.
 | 100-node cause chain | none | 219.28 | 221.00 |
 | 100-node cause chain | deny secret | 464.65 | 476.32 |
 
-The larger cases differ by about 0.5–2.5% in this run. Their sample ranges overlap.
+The larger cases differ by about 0.5 to 2.5% in this run. Their sample ranges overlap.
 These timings do not establish a statistically significant change or a workerd CPU guarantee.
 Access-count regressions remain the evidence for inspection and expansion limits.
 
@@ -86,9 +86,9 @@ and esbuild settings.
 | 100-node cause chain | none | 213.30 | 213.60 |
 | 100-node cause chain | deny secret | 458.48 | 546.71 |
 
-The larger redacted cases cost about 19–20% more in this run, with disjoint
+The larger redacted cases cost about 19 to 20% more in this run, with disjoint
 sample ranges. The shallow redacted median rises about 13%. The larger
-unredacted cases differ by about 0.1–1.1%, with overlapping ranges.
+unredacted cases differ by about 0.1 to 1.1%, with overlapping ranges.
 The guarded descriptor and value reads add measurable cost to ordinary redaction.
 They bound work that the previous eager copy performed before its budget check.
 
