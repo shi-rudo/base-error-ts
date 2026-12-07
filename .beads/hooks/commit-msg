@@ -5,3 +5,8 @@ if grep -qiE '^(co-authored-by:.*(claude|anthropic|openai|copilot|gpt|gemini|cur
   echo >&2 "commit-msg: remove the AI attribution line from the commit message."
   exit 1
 fi
+# The comment lines of git (# ...) are not part of the message.
+if grep -v '^#' "$1" | grep -qE '—|–'; then
+  echo >&2 "commit-msg: replace the em dash or en dash with a period, a colon, a comma or parentheses."
+  exit 1
+fi
