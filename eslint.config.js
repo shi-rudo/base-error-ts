@@ -47,6 +47,32 @@ const GUARDED_READ_SYNTAX = [
   },
 ];
 
+// The cause is set through Object.defineProperty, because the `cause` option
+// of the Error constructor is not universal across the supported runtimes.
+const NATIVE_CAUSE_OPTION_SYNTAX = [
+  {
+    selector:
+      "NewExpression[callee.name=/^(Aggregate|Eval|Range|Reference|Syntax|Type|URI)?Error$/] > ObjectExpression",
+    message:
+      "Set the cause through Object.defineProperty, not through the options of a native Error constructor.",
+  },
+  {
+    selector:
+      "ClassDeclaration[superClass.name=/^(Aggregate)?Error$/] CallExpression[callee.type='Super'] > ObjectExpression",
+    message:
+      "Set the cause through Object.defineProperty, not through the options of a native Error constructor.",
+  },
+];
+
+// The library produces log objects and never logs (no effect in the core).
+const LIBRARY_SOURCE_RULES = {
+  "no-console": "error",
+  "no-warning-comments": [
+    "error",
+    { terms: ["fixme", "xxx", "hack"], location: "start" },
+  ],
+};
+
 // Dependency direction is subpath -> core. Core (and the root barrel) must
 // never import a subpath module: public-error, pino or sentry. The pino and
 // sentry patterns need a file below the folder, so the npm package `pino` and
@@ -109,9 +135,14 @@ export default [
       "src/sentry/**/*.ts",
     ],
     rules: {
+      ...LIBRARY_SOURCE_RULES,
       "no-restricted-globals": ["error", ...EDGE_RESTRICTED_GLOBALS],
       "no-restricted-imports": ["error", { patterns: [NODE_BUILTIN_IMPORTS] }],
-      "no-restricted-syntax": ["error", ...GUARDED_READ_SYNTAX],
+      "no-restricted-syntax": [
+        "error",
+        ...GUARDED_READ_SYNTAX,
+        ...NATIVE_CAUSE_OPTION_SYNTAX,
+      ],
     },
   },
   {
@@ -134,12 +165,17 @@ export default [
       "src/__tests__/**",
     ],
     rules: {
+      ...LIBRARY_SOURCE_RULES,
       "no-restricted-globals": ["error", ...EDGE_RESTRICTED_GLOBALS],
       "no-restricted-imports": [
         "error",
         { patterns: [NODE_BUILTIN_IMPORTS, SUBPATH_BOUNDARY] },
       ],
-      "no-restricted-syntax": ["error", ...GUARDED_READ_SYNTAX],
+      "no-restricted-syntax": [
+        "error",
+        ...GUARDED_READ_SYNTAX,
+        ...NATIVE_CAUSE_OPTION_SYNTAX,
+      ],
     },
   },
   // The one home of guarded foreign reads implements them with the raw
@@ -147,7 +183,7 @@ export default [
   {
     files: ["src/errors/guarded-read.ts"],
     rules: {
-      "no-restricted-syntax": "off",
+      "no-restricted-syntax": ["error", ...NATIVE_CAUSE_OPTION_SYNTAX],
     },
   },
   // Build scripts run on Node only; declare the runtime globals they use.
