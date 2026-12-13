@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defineErrors, StructuredError } from "../index.js";
 import { constructAtCallerOf } from "../errors/BaseError.js";
+import { formatsStackOnCapture } from "./stack-formatting.fixture.js";
 
 const Errors = defineErrors({
   USER_NOT_FOUND: { category: "NOT_FOUND", retryable: false },
@@ -8,7 +9,8 @@ const Errors = defineErrors({
 });
 
 function callerOfTheFactory(message = "no user") {
-  return Errors.create.USER_NOT_FOUND(message);
+  const error = Errors.create.USER_NOT_FOUND(message);
+  return error;
 }
 
 function callerOfTheConstructor() {
@@ -93,27 +95,30 @@ describe("the stack of a catalog error", () => {
     }
   });
 
-  it("does not format the stack until the first read", () => {
-    let formats = 0;
-    const original = Error.prepareStackTrace;
-    Error.prepareStackTrace = (error, frames) => {
-      formats += 1;
-      return original
-        ? original(error, frames)
-        : `${String(error)}\n${frames.map((frame) => `    at ${String(frame)}`).join("\n")}`;
-    };
-    try {
-      const error = callerOfTheFactory();
-      const formatsBeforeRead = formats;
+  it.skipIf(formatsStackOnCapture)(
+    "does not format the stack until the first read",
+    () => {
+      let formats = 0;
+      const original = Error.prepareStackTrace;
+      Error.prepareStackTrace = (error, frames) => {
+        formats += 1;
+        return original
+          ? original(error, frames)
+          : `${String(error)}\n${frames.map((frame) => `    at ${String(frame)}`).join("\n")}`;
+      };
+      try {
+        const error = callerOfTheFactory();
+        const formatsBeforeRead = formats;
 
-      void error.stack;
+        void error.stack;
 
-      expect(formatsBeforeRead).toBe(0);
-      expect(formats).toBe(1);
-    } finally {
-      Error.prepareStackTrace = original;
-    }
-  });
+        expect(formatsBeforeRead).toBe(0);
+        expect(formats).toBe(1);
+      } finally {
+        Error.prepareStackTrace = original;
+      }
+    },
+  );
 
   it("still holds the caller on an engine without captureStackTrace", () => {
     const descriptor = Object.getOwnPropertyDescriptor(

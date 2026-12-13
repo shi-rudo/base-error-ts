@@ -209,7 +209,9 @@ describe("the consumer frames of an error", () => {
   }
 
   // Each function has the same name, so the comparison also holds the top frame:
-  // the function that creates the error.
+  // the function that creates the error. A creator binds the error before it
+  // returns it: JavaScriptCore runs proper tail calls, so a call in tail
+  // position drops the frame of the creator.
   const ways: ReadonlyArray<readonly [string, CreateError]> = [
     [
       "new BaseError",
@@ -238,25 +240,33 @@ describe("the consumer frames of an error", () => {
     [
       "a catalog factory",
       function consumerCreate() {
-        return Errors.create.MAPPING_FAILED("m");
+        const error = Errors.create.MAPPING_FAILED("m");
+        return error;
       },
     ],
     [
       "toStructuredError on a string",
       function consumerCreate() {
-        return toStructuredError("m");
+        const error = toStructuredError("m");
+        return error;
       },
     ],
     [
       "toStructuredError on an error",
       function consumerCreate() {
-        return toStructuredError(new Error("m"));
+        const error = toStructuredError(new Error("m"));
+        return error;
       },
     ],
     [
       "Reflect.construct with an unrelated class",
       function consumerCreate() {
-        return Reflect.construct(LibraryBaseError, ["m"], Object) as Error;
+        const error = Reflect.construct(
+          LibraryBaseError,
+          ["m"],
+          Object,
+        ) as Error;
+        return error;
       },
     ],
     [
@@ -378,7 +388,8 @@ describe("the stack of an error whose class constructor did not run", () => {
     ["a proxied class", () => new ProxiedSubclass("m")],
   ])("holds the caller after %s", (_name, create) => {
     function callerOfTheCreation() {
-      return create();
+      const error = create();
+      return error;
     }
 
     const error = callerOfTheCreation();
@@ -386,26 +397,40 @@ describe("the stack of an error whose class constructor did not run", () => {
     expect(String(error.stack)).toContain("callerOfTheCreation");
   });
 
-  it("starts at the caller of a proxied subclass of BaseError", () => {
+  /**
+   * JavaScriptCore keeps a bare `at native` frame for the construction through
+   * a proxy, below the frames that the capture trims. It is a frame of the
+   * engine, not of the library or the consumer.
+   */
+  function firstFrameBelowNativeFrames(error: Error): string {
+    return (
+      String(error.stack)
+        .split("\n")
+        .slice(1)
+        .find((line) => !/^\s+at native$/.test(line)) ?? ""
+    );
+  }
+
+  it("starts at the caller of a proxied subclass of BaseError, below native frames of the engine", () => {
     function callerOfTheProxiedClass() {
       return new ProxiedSubclass("m");
     }
 
     const error = callerOfTheProxiedClass();
 
-    expect(String(error.stack).split("\n")[1]).toContain(
+    expect(firstFrameBelowNativeFrames(error)).toContain(
       "callerOfTheProxiedClass",
     );
   });
 
-  it("starts at the caller of a proxied subclass of StructuredError", () => {
+  it("starts at the caller of a proxied subclass of StructuredError, below native frames of the engine", () => {
     function callerOfTheProxiedClass() {
       return new ProxiedStructuredSubclass(STRUCTURED_FIELDS);
     }
 
     const error = callerOfTheProxiedClass();
 
-    expect(String(error.stack).split("\n")[1]).toContain(
+    expect(firstFrameBelowNativeFrames(error)).toContain(
       "callerOfTheProxiedClass",
     );
   });
