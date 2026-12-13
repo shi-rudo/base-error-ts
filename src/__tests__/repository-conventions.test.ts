@@ -32,7 +32,20 @@ function readRepositoryFile(path: string): string {
   return readFileSync(`${repositoryRoot}/${path}`, "utf8");
 }
 
-const files = repositoryFiles();
+/** A source archive has no .git, so the suites below skip there. */
+const insideGitCheckout = (() => {
+  try {
+    execFileSync("git", ["rev-parse", "--is-inside-work-tree"], {
+      cwd: repositoryRoot,
+      stdio: "pipe",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+const files = insideGitCheckout ? repositoryFiles() : [];
 const sourceFiles = files.filter(
   (path) =>
     path.startsWith("src/") &&
@@ -47,7 +60,7 @@ const sourceFolders = [
   ),
 ];
 
-describe("repository layout", () => {
+describe.skipIf(!insideGitCheckout)("repository layout", () => {
   it("keeps the top level to the defined areas", () => {
     const topLevelFolders = new Set(
       files
@@ -105,63 +118,66 @@ describe("repository layout", () => {
   });
 });
 
-describe("one owner for the marker strings of the serializer", () => {
-  const owner = "src/errors/serializer-markers.ts";
+describe.skipIf(!insideGitCheckout)(
+  "one owner for the marker strings of the serializer",
+  () => {
+    const owner = "src/errors/serializer-markers.ts";
 
-  /** The fixed text of every marker, with the variable parts cut out. */
-  function markerFragments(): string[] {
-    const fragments: string[] = [];
-    for (const value of Object.values(serializerMarkers)) {
-      if (typeof value === "string") {
-        fragments.push(value);
-      } else if (typeof value === "function") {
-        const marker = value as (...sentinels: unknown[]) => unknown;
-        const sample = marker("\u0000", ["\u0000"]);
-        if (typeof sample !== "string") continue;
-        fragments.push(
-          ...sample.split("\u0000").filter((part) => /[a-z]{4}/i.test(part)),
-        );
+    /** The fixed text of every marker, with the variable parts cut out. */
+    function markerFragments(): string[] {
+      const fragments: string[] = [];
+      for (const value of Object.values(serializerMarkers)) {
+        if (typeof value === "string") {
+          fragments.push(value);
+        } else if (typeof value === "function") {
+          const marker = value as (...sentinels: unknown[]) => unknown;
+          const sample = marker("\u0000", ["\u0000"]);
+          if (typeof sample !== "string") continue;
+          fragments.push(
+            ...sample.split("\u0000").filter((part) => /[a-z]{4}/i.test(part)),
+          );
+        }
       }
+      return fragments;
     }
-    return fragments;
-  }
 
-  function stringLiterals(path: string): string[] {
-    const source = ts.createSourceFile(
-      path,
-      readRepositoryFile(path),
-      ts.ScriptTarget.Latest,
-    );
-    const literals: string[] = [];
-    const visit = (node: ts.Node): void => {
-      if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
-        literals.push(node.text);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-    return literals;
-  }
-
-  it("spells a marker only in serializer-markers.ts", () => {
-    const fragments = markerFragments();
-
-    const offenders = sourceFiles
-      .filter((path) => path !== owner)
-      .flatMap((path) =>
-        stringLiterals(path)
-          .filter((literal) =>
-            fragments.some((fragment) => literal.includes(fragment)),
-          )
-          .map((literal) => `${path}: ${JSON.stringify(literal)}`),
+    function stringLiterals(path: string): string[] {
+      const source = ts.createSourceFile(
+        path,
+        readRepositoryFile(path),
+        ts.ScriptTarget.Latest,
       );
+      const literals: string[] = [];
+      const visit = (node: ts.Node): void => {
+        if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+          literals.push(node.text);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+      return literals;
+    }
 
-    expect(fragments.length).toBeGreaterThan(10);
-    expect(offenders).toEqual([]);
-  });
-});
+    it("spells a marker only in serializer-markers.ts", () => {
+      const fragments = markerFragments();
 
-describe("package manifests", () => {
+      const offenders = sourceFiles
+        .filter((path) => path !== owner)
+        .flatMap((path) =>
+          stringLiterals(path)
+            .filter((literal) =>
+              fragments.some((fragment) => literal.includes(fragment)),
+            )
+            .map((literal) => `${path}: ${JSON.stringify(literal)}`),
+        );
+
+      expect(fragments.length).toBeGreaterThan(10);
+      expect(offenders).toEqual([]);
+    });
+  },
+);
+
+describe.skipIf(!insideGitCheckout)("package manifests", () => {
   const packageJson = JSON.parse(readRepositoryFile("package.json"));
   const jsrJson = JSON.parse(readRepositoryFile("jsr.json"));
 
@@ -188,7 +204,7 @@ describe("package manifests", () => {
   });
 });
 
-describe("prose", () => {
+describe.skipIf(!insideGitCheckout)("prose", () => {
   const proseFiles = files.filter(
     (path) =>
       ["README.md", "MIGRATION.md", "CHANGELOG.md"].includes(path) ||
@@ -226,43 +242,46 @@ describe("prose", () => {
   });
 });
 
-describe("long sentences in the documentation", () => {
-  const maxWords = 25;
-  const markdownFiles = files.filter(
-    (path) =>
-      ["README.md", "MIGRATION.md", "CHANGELOG.md"].includes(path) ||
-      /^(docs|skills|proposals)\/.*\.md$/.test(path),
-  );
-
-  /** The prose of a Markdown file, one entry per paragraph or list item. */
-  function proseUnits(markdown: string): string[] {
-    return markdown
-      .replace(/```[\s\S]*?```/g, "")
-      .replace(/`[^`\n]*`/g, "code")
-      .replace(/\]\([^)]*\)/g, "]")
-      .split(/\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)/)
-      .filter((unit) => !/^\s*(#|\||<|>|:::|---)/.test(unit))
-      .map((unit) => unit.replace(/\s+/g, " ").trim());
-  }
-
-  function longSentenceCount(path: string): number {
-    return proseUnits(readRepositoryFile(path))
-      .flatMap((unit) => unit.split(/(?<=[.!?])\s+/))
-      .filter((sentence) => sentence.split(" ").length > maxWords).length;
-  }
-
-  it(`adds no sentence of more than ${maxWords} words`, () => {
-    const counts = Object.fromEntries(
-      markdownFiles
-        .map((path) => [path, longSentenceCount(path)] as const)
-        .filter(([, count]) => count > 0),
+describe.skipIf(!insideGitCheckout)(
+  "long sentences in the documentation",
+  () => {
+    const maxWords = 25;
+    const markdownFiles = files.filter(
+      (path) =>
+        ["README.md", "MIGRATION.md", "CHANGELOG.md"].includes(path) ||
+        /^(docs|skills|proposals)\/.*\.md$/.test(path),
     );
 
-    expect(counts).toEqual(longSentenceBaseline);
-  });
-});
+    /** The prose of a Markdown file, one entry per paragraph or list item. */
+    function proseUnits(markdown: string): string[] {
+      return markdown
+        .replace(/```[\s\S]*?```/g, "")
+        .replace(/`[^`\n]*`/g, "code")
+        .replace(/\]\([^)]*\)/g, "]")
+        .split(/\n\s*\n|\n(?=\s*(?:[-*]|\d+\.)\s)/)
+        .filter((unit) => !/^\s*(#|\||<|>|:::|---)/.test(unit))
+        .map((unit) => unit.replace(/\s+/g, " ").trim());
+    }
 
-describe("scripts", () => {
+    function longSentenceCount(path: string): number {
+      return proseUnits(readRepositoryFile(path))
+        .flatMap((unit) => unit.split(/(?<=[.!?])\s+/))
+        .filter((sentence) => sentence.split(" ").length > maxWords).length;
+    }
+
+    it(`adds no sentence of more than ${maxWords} words`, () => {
+      const counts = Object.fromEntries(
+        markdownFiles
+          .map((path) => [path, longSentenceCount(path)] as const)
+          .filter(([, count]) => count > 0),
+      );
+
+      expect(counts).toEqual(longSentenceBaseline);
+    });
+  },
+);
+
+describe.skipIf(!insideGitCheckout)("scripts", () => {
   it("gives every script in scripts/ a test that names its path, except the scripts that predate the rule", () => {
     const tests = files
       .filter(
@@ -290,7 +309,7 @@ describe("scripts", () => {
   });
 });
 
-describe("pure annotations", () => {
+describe.skipIf(!insideGitCheckout)("pure annotations", () => {
   it("puts a pure annotation only in front of a call or a construction", () => {
     const offenders = sourceFiles.flatMap((path) => {
       const text = readRepositoryFile(path);
