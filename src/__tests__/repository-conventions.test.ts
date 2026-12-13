@@ -263,7 +263,7 @@ describe("long sentences in the documentation", () => {
 });
 
 describe("scripts", () => {
-  it("gives every script in scripts/ a test, except the scripts that predate the rule", () => {
+  it("gives every script in scripts/ a test that names its path, except the scripts that predate the rule", () => {
     const tests = files
       .filter(
         (path) =>
@@ -276,7 +276,7 @@ describe("scripts", () => {
     const untested = files
       .filter((path) => /^scripts\/[^/]+\.(mjs|cjs|js|ts)$/.test(path))
       .map((path) => path.slice("scripts/".length))
-      .filter((name) => !tests.includes(name));
+      .filter((name) => !tests.includes(`scripts/${name}`));
 
     expect(untested).toEqual([
       "benchmark-log-serialization.mjs",
