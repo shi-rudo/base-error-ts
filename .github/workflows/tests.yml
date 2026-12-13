@@ -74,6 +74,9 @@ jobs:
       - name: Type check the examples
         run: pnpm typecheck:examples
 
+      - name: Type check the code examples of the agent skill
+        run: pnpm typecheck:skill
+
       - name: Run linter
         run: pnpm lint
 
