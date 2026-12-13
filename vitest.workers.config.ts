@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
 
 // Runs the runtime-pure test suite on the real Workers runtime (workerd via
-// miniflare), to catch edge incompatibilities that Node accepts. Six files
+// miniflare), to catch edge incompatibilities that Node accepts. Seven files
 // stay on Node, because the Workers runtime has no child_process, no node:vm,
 // no Node logger and no file system for the compiler:
 // - examples.test.ts shells out through child_process and fs.
@@ -11,6 +11,7 @@ import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
 // - compiler-message.test.ts runs the TypeScript compiler.
 // - verify-tag-is-main-tip.test.ts runs git through child_process.
 // - repository-conventions.test.ts lists files through git and parses them.
+// - commit-msg-hook.test.ts runs the git hook through child_process.
 export default defineConfig({
   plugins: [cloudflareTest({ miniflare: { compatibilityDate: "2024-09-01" } })],
   test: {
@@ -22,6 +23,7 @@ export default defineConfig({
       "src/__tests__/compiler-message.test.ts",
       "src/__tests__/verify-tag-is-main-tip.test.ts",
       "src/__tests__/repository-conventions.test.ts",
+      "src/__tests__/commit-msg-hook.test.ts",
     ],
   },
 });

@@ -1,12 +1,16 @@
 #!/usr/bin/env sh
+# git runs this hook before it cuts the message at the scissors line of
+# `git commit -v`, so the message is the text above that line, without the
+# comment lines of git.
+message=$(sed '/^# -* >8 -*$/,$d' "$1" | grep -v '^#')
+
 # A commit carries the identity of its human author and no trace of an AI
 # model: no co-author trailer and no generated-by line.
-if grep -qiE '^(co-authored-by:.*(claude|anthropic|openai|copilot|gpt|gemini|cursor)|.*generated (with|by) .*(claude|ai\b|copilot|codex))' "$1"; then
+if printf '%s\n' "$message" | grep -qiE '^(co-authored-by:.*\b(claude|anthropic|openai|copilot|gpt|gemini|cursor)\b|.*generated (with|by) .*\b(claude|copilot|codex|chatgpt|gemini|cursor)\b)'; then
   echo >&2 "commit-msg: remove the AI attribution line from the commit message."
   exit 1
 fi
-# The comment lines of git (# ...) are not part of the message.
-if grep -v '^#' "$1" | grep -qE '—|–'; then
+if printf '%s\n' "$message" | grep -qE '—|–'; then
   echo >&2 "commit-msg: replace the em dash or en dash with a period, a colon, a comma or parentheses."
   exit 1
 fi
