@@ -21,11 +21,14 @@ import {
   wideArrayLike,
 } from "./hostile-values.fixture.js";
 import { MAX_LOG_NODES } from "../errors/walker-bounds.js";
+import { formatsStackOnCapture } from "./stack-formatting.fixture.js";
 
 /**
  * Captures the stack of `error` again, as a framework can. On V8 that
  * replaces the stack with an engine accessor that formats its header from
- * `name` and `message` on the first read.
+ * `name` and `message` on the first read. On JavaScriptCore the capture
+ * formats at once through any hook that the test runner set, and that can
+ * read the message, so the budget assertions count from after this call.
  */
 function captureStackAgain(error: object): void {
   const capture = (Error as { captureStackTrace?: (target: object) => void })
@@ -148,11 +151,12 @@ describe("totality in catch paths: an error whose name or message is an object",
     const inner = new BaseError<"Inner">("inner");
     Object.defineProperty(inner, "message", { value: wide.value });
     captureStackAgain(inner);
+    const readsOfTheCapture = wide.reads();
 
     const log = wrap(inner).toLogObject();
 
     expect((log.cause as Record<string, unknown>).stack).toBeUndefined();
-    expect(wide.reads()).toBeLessThanOrEqual(MAX_LOG_NODES);
+    expect(wide.reads() - readsOfTheCapture).toBeLessThanOrEqual(MAX_LOG_NODES);
   });
 
   it("omits the stack of a logged BaseError whose message is an array-like, also after a new capture", () => {
@@ -160,11 +164,12 @@ describe("totality in catch paths: an error whose name or message is an object",
     const error = new BaseError<"Root">("root");
     Object.defineProperty(error, "message", { value: wide.value });
     captureStackAgain(error);
+    const readsOfTheCapture = wide.reads();
 
     const log = error.toLogObject();
 
     expect(log.stack).toBeUndefined();
-    expect(wide.reads()).toBeLessThanOrEqual(MAX_LOG_NODES);
+    expect(wide.reads() - readsOfTheCapture).toBeLessThanOrEqual(MAX_LOG_NODES);
   });
 
   it("reads the stack and renders a BaseError whose message is a revoked Proxy", () => {
@@ -515,13 +520,31 @@ describe("totality in catch paths: a custom Error.prepareStackTrace", () => {
     expect(log.stack).toBeUndefined();
   });
 
-  it("keeps the undefined stack after the hook is gone", () => {
-    const error = new BaseError("m");
+  it.skipIf(formatsStackOnCapture)(
+    "keeps the undefined stack after the hook is gone",
+    () => {
+      const error = new BaseError("m");
 
-    withPrepareStackTrace(throws, () => error.stack);
+      withPrepareStackTrace(throws, () => error.stack);
 
-    expect(error.stack).toBeUndefined();
-  });
+      expect(error.stack).toBeUndefined();
+    },
+  );
+
+  it.runIf(formatsStackOnCapture)(
+    "keeps the frames formatted at the construction when a later hook throws",
+    () => {
+      const error = new BaseError("m");
+
+      const stackUnderTheHook = withPrepareStackTrace(
+        throws,
+        () => error.stack,
+      );
+
+      expect(stackUnderTheHook).toMatch(/^BaseError: m\n\s+at /);
+      expect(error.stack).toBe(stackUnderTheHook);
+    },
+  );
 
   /**
    * Runs `run` on an engine that formats the stack eagerly, as JavaScriptCore

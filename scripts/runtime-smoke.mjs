@@ -1,7 +1,7 @@
 /**
- * Smoke check of the package on the current JavaScript runtime.
- * The vitest suite runs on Node and workerd only; this script carries the
- * load-bearing behaviors to runtimes the suite cannot reach (Bun, Deno).
+ * Smoke check of the package on the current JavaScript runtime. The suite runs
+ * on Node, workerd and Bun against the source; this script checks the built
+ * package on Bun and Deno, and Deno has no suite run.
  * Run `npx tsup` first, then run this file with the target runtime. With the
  * argument `source`, it loads the TypeScript source instead of the build, as
  * a consumer of the JSR package on Bun or Deno does.

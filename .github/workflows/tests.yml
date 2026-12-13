@@ -87,9 +87,10 @@ jobs:
       - name: Build package
         run: pnpm build
 
-  # The vitest suite cannot run on Bun or Deno, so each gets a smoke job: the
-  # built package runs scripts/runtime-smoke.mjs, which carries the
-  # load-bearing behaviors (totality, redaction, fromJSON, the pipeline).
+  # Each smoke job runs scripts/runtime-smoke.mjs against the built package,
+  # with the load-bearing behaviors (totality, redaction, fromJSON, the
+  # pipeline). Deno has no suite run, so its smoke is its only check; Bun also
+  # runs the suite in test-bun.
   smoke-bun:
     runs-on: ubuntu-latest
     steps:
@@ -108,12 +109,41 @@ jobs:
         run: pnpm exec tsup
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
+        # The suite pins stack details of JavaScriptCore, so a new Bun is a
+        # deliberate bump, not a side effect of a run.
+        with:
+          bun-version: 1.4.5
       - name: Run the runtime smoke on Bun
         run: bun scripts/runtime-smoke.mjs
       # A consumer of the JSR package runs the TypeScript source, and Bun
       # transpiles it with its own field semantics.
       - name: Run the runtime smoke on Bun against the source
         run: bun scripts/runtime-smoke.mjs source
+
+  # Runs the suite on JavaScriptCore against the source. It skips the tests of
+  # the V8 lazy stack and leaves examples.test.ts on Node.
+  test-bun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Node.js 24.x
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        # The suite pins stack details of JavaScriptCore, so a new Bun is a
+        # deliberate bump, not a side effect of a run.
+        with:
+          bun-version: 1.4.5
+      - name: Run the tests on Bun
+        run: pnpm test:bun
 
   smoke-deno:
     runs-on: ubuntu-latest

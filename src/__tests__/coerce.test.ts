@@ -132,7 +132,9 @@ describe("toStructuredError", () => {
 
 describe("the stack of a coerced error", () => {
   function callerOfTheCoercion(value: unknown) {
-    return toStructuredError(value);
+    // Bound first: a tail call drops this frame on JavaScriptCore.
+    const error = toStructuredError(value);
+    return error;
   }
 
   it.each([

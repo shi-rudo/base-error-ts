@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BaseError, StructuredError } from "../index.js";
+import { formatsStackOnCapture } from "./stack-formatting.fixture.js";
 
 // Add the same local interface here for tests
 interface V8ErrorConstructor {
@@ -274,7 +275,9 @@ describe("BaseError", () => {
       }
 
       function callCreateError() {
-        return createError();
+        // Bound first: a tail call drops this frame on JavaScriptCore.
+        const error = createError();
+        return error;
       }
 
       const error = callCreateError();
@@ -332,30 +335,33 @@ describe("BaseError", () => {
     });
 
     describe("lazy materialization", () => {
-      it("does not symbolize the stack during construction (V8 formats on first read)", () => {
-        // V8 formats stacks lazily via Error.prepareStackTrace. Counting its
-        // invocations proves construction does not pay for symbolization.
-        const original = Error.prepareStackTrace;
-        let calls = 0;
-        Error.prepareStackTrace = (err, frames) => {
-          calls++;
-          return original
-            ? original(err, frames)
-            : `${String(err)}\n    at <formatted>`;
-        };
-        try {
-          const before = calls;
-          const error = new TestError("lazy-construct");
-          const afterConstruct = calls;
-          void error.stack;
-          const afterRead = calls;
+      it.skipIf(formatsStackOnCapture)(
+        "does not symbolize the stack during construction (V8 formats on first read)",
+        () => {
+          // V8 formats stacks lazily via Error.prepareStackTrace. Counting its
+          // invocations proves construction does not pay for symbolization.
+          const original = Error.prepareStackTrace;
+          let calls = 0;
+          Error.prepareStackTrace = (err, frames) => {
+            calls++;
+            return original
+              ? original(err, frames)
+              : `${String(err)}\n    at <formatted>`;
+          };
+          try {
+            const before = calls;
+            const error = new TestError("lazy-construct");
+            const afterConstruct = calls;
+            void error.stack;
+            const afterRead = calls;
 
-          expect(afterConstruct - before).toBe(0);
-          expect(afterRead - afterConstruct).toBeGreaterThan(0);
-        } finally {
-          Error.prepareStackTrace = original;
-        }
-      });
+            expect(afterConstruct - before).toBe(0);
+            expect(afterRead - afterConstruct).toBeGreaterThan(0);
+          } finally {
+            Error.prepareStackTrace = original;
+          }
+        },
+      );
 
       it("defers stack formatting to the first read (accessor before, memoized data after)", () => {
         const error = new TestError("lazy");
