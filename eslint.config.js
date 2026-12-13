@@ -49,20 +49,17 @@ const GUARDED_READ_SYNTAX = [
 
 // The cause is set through Object.defineProperty, because the `cause` option
 // of the Error constructor is not universal across the supported runtimes.
+const NATIVE_ERROR = "/^(Eval|Range|Reference|Syntax|Type|URI)?Error$/";
+const NATIVE_CAUSE_MESSAGE =
+  "Set the cause through Object.defineProperty, not through the options of a native Error constructor.";
 const NATIVE_CAUSE_OPTION_SYNTAX = [
-  {
-    selector:
-      "NewExpression[callee.name=/^(Aggregate|Eval|Range|Reference|Syntax|Type|URI)?Error$/] > ObjectExpression",
-    message:
-      "Set the cause through Object.defineProperty, not through the options of a native Error constructor.",
-  },
-  {
-    selector:
-      "ClassDeclaration[superClass.name=/^(Aggregate)?Error$/] CallExpression[callee.type='Super'] > ObjectExpression",
-    message:
-      "Set the cause through Object.defineProperty, not through the options of a native Error constructor.",
-  },
-];
+  `NewExpression[callee.name=${NATIVE_ERROR}][arguments.length>1]`,
+  `NewExpression[callee.property.name=${NATIVE_ERROR}][arguments.length>1]`,
+  "NewExpression[callee.name='AggregateError'][arguments.length>2]",
+  "NewExpression[callee.property.name='AggregateError'][arguments.length>2]",
+  `:matches(ClassDeclaration, ClassExpression)[superClass.name=${NATIVE_ERROR}] CallExpression[callee.type='Super'][arguments.length>1]`,
+  ":matches(ClassDeclaration, ClassExpression)[superClass.name='AggregateError'] CallExpression[callee.type='Super'][arguments.length>2]",
+].map((selector) => ({ selector, message: NATIVE_CAUSE_MESSAGE }));
 
 // The library produces log objects and never logs (no effect in the core).
 const LIBRARY_SOURCE_RULES = {
