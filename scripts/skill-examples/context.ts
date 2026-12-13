@@ -12,6 +12,9 @@ import {
   type ValidationIssue,
 } from "@shirudo/base-error";
 
+/** A test of the application, which a block of the skill shows. */
+export { expect } from "vitest";
+
 export declare const logger: Logger;
 
 /** A caught value, as a `catch` clause or a rejected promise gives it. */

@@ -3,6 +3,7 @@ import {
   cpSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -20,7 +21,7 @@ afterAll(() => {
   for (const copy of copies) rmSync(copy, { recursive: true, force: true });
 });
 
-/** A copy of the skill in which `edit` changed one reference file. */
+/** A copy of the skill in which `edit` changed one Markdown file. */
 function skillWith(file: string, edit: (markdown: string) => string): string {
   const copy = mkdtempSync(join(tmpdir(), "skill-examples-"));
   copies.push(copy);
@@ -41,14 +42,35 @@ function runGate(skillDirectory: string): {
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
+/** The line of the first line that holds `text`, counted from 1. */
+function lineOf(directory: string, file: string, text: string): number {
+  const lines = readFileSync(join(directory, file), "utf8").split("\n");
+  return lines.findIndex((line) => line.includes(text)) + 1;
+}
+
+/** The number of ts blocks of the skill, from its opening fences. */
+function tsBlocksOfTheSkill(): number {
+  return [
+    "SKILL.md",
+    ...readdirSync(join(skill, "references")).map(
+      (name) => `references/${name}`,
+    ),
+  ]
+    .map((file) => readFileSync(join(skill, file), "utf8"))
+    .join("\n")
+    .split("\n")
+    .filter((line) => /^```ts\s*$/.test(line)).length;
+}
+
 const typeErrorBlock =
   '\n```ts\nconst probeValue: number = "not a number";\n```\n';
 
-describe("the type check of the skill examples", () => {
+// Each run of the gate builds two TypeScript programs.
+describe("the type check of the skill examples", { timeout: 60_000 }, () => {
   it("passes for the examples of the skill", () => {
     const { status, output } = runGate(skill);
 
-    expect(output).toMatch(/25 ts blocks/);
+    expect(output).toContain(`checked ${tsBlocksOfTheSkill()} ts blocks`);
     expect(status).toBe(0);
   });
 
@@ -57,12 +79,7 @@ describe("the type check of the skill examples", () => {
       "references/public-error.md",
       (markdown) => markdown + typeErrorBlock,
     );
-    const lines = readFileSync(
-      join(copy, "references/public-error.md"),
-      "utf8",
-    ).split("\n");
-    const probeLine =
-      lines.findIndex((line) => line.includes("probeValue")) + 1;
+    const probeLine = lineOf(copy, "references/public-error.md", "probeValue");
 
     const { status, output } = runGate(copy);
 
@@ -72,7 +89,7 @@ describe("the type check of the skill examples", () => {
     );
   });
 
-  it("fails for a renamed API of the library, a name that no block and no prelude declares", () => {
+  it("fails for a renamed API of the library, a name that no block and no application context declares", () => {
     const copy = skillWith("references/public-error.md", (markdown) =>
       markdown.replace("definePublicErrors({", "definePublicErrorz({"),
     );
@@ -104,11 +121,17 @@ describe("the type check of the skill examples", () => {
       ),
     );
 
+    const probeLine = lineOf(
+      copy,
+      "references/handling-caught-errors.md",
+      "probeValue",
+    );
+
     const { status, output } = runGate(copy);
 
     expect(status).toBe(1);
-    expect(output).toMatch(
-      /references\/handling-caught-errors\.md:\d+ error TS\d+/,
+    expect(output).toContain(
+      `references/handling-caught-errors.md:${probeLine} error TS`,
     );
   });
 
@@ -119,5 +142,58 @@ describe("the type check of the skill examples", () => {
 
     expect(status).toBe(1);
     expect(output).toMatch(/SKILL\.md:\d+ error TS\d+/);
+  });
+
+  it.each([
+    ["a ts fence with an info string", "```ts title=example.ts"],
+    ["a typescript fence", "```typescript"],
+    ["an indented ts fence", "   ```ts"],
+  ])("fails for %s, which it would not check", (_name, fence) => {
+    const copy = skillWith(
+      "references/public-error.md",
+      (markdown) => `${markdown}\n${fence}\nconst probeValue = 1;\n\`\`\`\n`,
+    );
+
+    const { status, output } = runGate(copy);
+
+    expect(status).toBe(1);
+    expect(output).toContain("references/public-error.md");
+    expect(output).toMatch(/fence/);
+  });
+
+  it("fails for a ts block without a closing fence", () => {
+    const copy = skillWith(
+      "references/public-error.md",
+      (markdown) => `${markdown}\n\`\`\`ts\nconst probeValue = 1;\n`,
+    );
+
+    const { status, output } = runGate(copy);
+
+    expect(status).toBe(1);
+    expect(output).toMatch(/references\/public-error\.md:\d+ .*closing fence/);
+  });
+
+  it("fails when two blocks of one file export the name that a third block uses", () => {
+    const copy = skillWith(
+      "references/catalogs-and-classes.md",
+      (markdown) =>
+        `${markdown}\n\`\`\`ts\nexport const OrderErrors = 1;\n\`\`\`\n`,
+    );
+
+    const { status, output } = runGate(copy);
+
+    expect(status).toBe(1);
+    expect(output).toMatch(/OrderErrors: more than one block of .* exports it/);
+  });
+
+  it("fails for a skill without a ts block", () => {
+    const copy = mkdtempSync(join(tmpdir(), "skill-examples-"));
+    copies.push(copy);
+    writeFileSync(join(copy, "SKILL.md"), "# A skill\n\nNo code.\n");
+
+    const { status, output } = runGate(copy);
+
+    expect(status).toBe(1);
+    expect(output).toMatch(/no ts block/);
   });
 });
