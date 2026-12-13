@@ -1,22 +1,24 @@
 /**
- * Smoke check of the built package on the current JavaScript runtime.
+ * Smoke check of the package on the current JavaScript runtime.
  * The vitest suite runs on Node and workerd only; this script carries the
  * load-bearing behaviors to runtimes the suite cannot reach (Bun, Deno).
- * Run `npx tsup` first, then run this file with the target runtime.
+ * Run `npx tsup` first, then run this file with the target runtime. With the
+ * argument `source`, it loads the TypeScript source instead of the build, as
+ * a consumer of the JSR package on Bun or Deno does.
  */
-import {
-  BaseError,
-  StructuredError,
-  defineErrors,
-  toStructuredError,
-} from "../dist/index.js";
-import {
-  definePublicErrors,
-  project,
-  toProblem,
-} from "../dist/public-error/index.js";
-import { pinoErrorOptions } from "../dist/pino/index.js";
-import { beforeSend } from "../dist/sentry/index.js";
+const runtimeArguments =
+  typeof Deno === "undefined" ? process.argv.slice(2) : Deno.args;
+const fromSource = runtimeArguments.includes("source");
+const entry = (subpath) =>
+  fromSource ? `../src/${subpath}index.ts` : `../dist/${subpath}index.js`;
+
+const { BaseError, StructuredError, defineErrors, toStructuredError } =
+  await import(entry(""));
+const { definePublicErrors, project, toProblem } = await import(
+  entry("public-error/")
+);
+const { pinoErrorOptions } = await import(entry("pino/"));
+const { beforeSend } = await import(entry("sentry/"));
 
 const failures = [];
 function check(name, ok) {
@@ -170,13 +172,19 @@ const throwingHook = () => {
 };
 Error.prepareStackTrace = throwingHook;
 let hookedLog;
+let unreadError;
 try {
   hookedLog = new BaseError("m").toLogObject();
+  unreadError = new BaseError("m");
 } catch {
   hookedLog = undefined;
 }
 const hookAfterTheConstruction = Error.prepareStackTrace;
 Error.prepareStackTrace = undefined;
+check(
+  "an error made under a throwing Error.prepareStackTrace and read after its reset has frames",
+  unreadError !== undefined && /\n\s+at /.test(String(unreadError.stack)),
+);
 check(
   "a throwing Error.prepareStackTrace leaves the constructor and the log intact",
   hookedLog?.message === "m" && hookedLog.stack === undefined,
