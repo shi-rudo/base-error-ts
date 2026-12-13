@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **On Bun, a throwing `Error.prepareStackTrace` no longer makes the constructor throw.** JavaScriptCore runs the hook in `Error.captureStackTrace` and on any touch of the own `stack` of an error. So `new BaseError("m")` threw the error of the hook, and in a `catch` block that throw replaced the original error. The constructor now unsets the hook for a moment and assigns it back. On Bun, `err.stack` now reads as `undefined` in this case, as it does on V8.
+- **On Bun, a throwing `Error.prepareStackTrace` no longer makes the constructor throw.** JavaScriptCore runs the hook in `Error.captureStackTrace` and on any touch of the own `stack` of an error. So `new BaseError("m")` threw the error of the hook, and in a `catch` block that throw replaced the original error. The constructor now catches it and keeps the stack of the engine. It never writes the hook, because the hook belongs to the application. On Bun 1.4, `err.stack` then reads as `undefined`, as on V8.
 
 ## 10.0.0 - 2026-11-06
 

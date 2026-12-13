@@ -1251,7 +1251,9 @@ export class BaseError<T extends string> extends Error {
     // `delete` discards them without formatting on V8; V8 12+ (`stack` as a
     // plain accessor pair) needs neither. JavaScriptCore formats the held
     // stack on any touch of the property, so a throwing hook blocks the
-    // replacement there, and the replacement runs again without the hook.
+    // replacement there. The error then keeps the stack of the engine, as a
+    // plain `Error` does: the hook belongs to the application, and the
+    // library never writes it.
     const replaceStack = (): void => {
       const ownStack = this as { stack?: string };
       delete ownStack.stack;
@@ -1273,7 +1275,7 @@ export class BaseError<T extends string> extends Error {
     try {
       replaceStack();
     } catch {
-      runWithoutPrepareStackTrace(replaceStack);
+      // The error keeps the stack of the engine.
     }
   }
 
@@ -1386,37 +1388,6 @@ export function setRedactionFloor(
  * it. Call `new` directly after this, and clear it in a `finally`. No entry
  * point exports it.
  */
-/**
- * Runs `run` with `Error.prepareStackTrace` unset and sets the hook back
- * afterwards. It assigns the hook as a consumer does: Bun tracks the hook
- * through assignment, and `Object.defineProperty` cuts that link. If the hook
- * cannot be unset, or `run` fails again, the error keeps the stack of the
- * engine, because a constructor that throws replaces the original error in a
- * `catch` block.
- */
-function runWithoutPrepareStackTrace(run: () => void): void {
-  const errorConstructor: { prepareStackTrace?: unknown } = Error;
-  let hook: unknown;
-  try {
-    hook = errorConstructor.prepareStackTrace;
-    errorConstructor.prepareStackTrace = undefined;
-  } catch {
-    return;
-  }
-  try {
-    run();
-  } catch {
-    // The error keeps the stack of the engine.
-  } finally {
-    try {
-      errorConstructor.prepareStackTrace = hook;
-    } catch {
-      // A setter that accepted the unset and then throws is consumer code
-      // that the constructor cannot repair.
-    }
-  }
-}
-
 export function setNextStackStart(start: StackStart | undefined): void {
   nextStackStart = start;
 }

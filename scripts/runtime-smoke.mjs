@@ -163,28 +163,26 @@ check(
 
 // A throwing Error.prepareStackTrace must not break the constructor.
 // JavaScriptCore runs the hook in captureStackTrace and on any touch of the
-// own stack, so the constructor unsets the hook for a moment. The hook must
-// stay the one that the consumer set, and a later assignment must still work.
+// own stack. The constructor never writes the hook, so the error keeps the
+// stack of the engine there, and the log object leaves the stack out.
 const throwingHook = () => {
   throw new Error("prepareStackTrace failed");
 };
 Error.prepareStackTrace = throwingHook;
-let hookedError;
-let hookedStack = "not read";
+let hookedLog;
 try {
-  hookedError = new BaseError("m");
-  hookedStack = hookedError.stack;
+  hookedLog = new BaseError("m").toLogObject();
 } catch {
-  hookedError = undefined;
+  hookedLog = undefined;
 }
 const hookAfterTheConstruction = Error.prepareStackTrace;
 Error.prepareStackTrace = undefined;
 check(
-  "a throwing Error.prepareStackTrace leaves the constructor intact",
-  hookedError?.message === "m" && hookedStack === undefined,
+  "a throwing Error.prepareStackTrace leaves the constructor and the log intact",
+  hookedLog?.message === "m" && hookedLog.stack === undefined,
 );
 check(
-  "the constructor keeps the Error.prepareStackTrace of the consumer",
+  "the constructor leaves the Error.prepareStackTrace of the consumer alone",
   hookAfterTheConstruction === throwingHook,
 );
 Error.prepareStackTrace = () => "custom stack";

@@ -528,11 +528,16 @@ describe("totality in catch paths: a custom Error.prepareStackTrace", () => {
    * does: in `Error.captureStackTrace` and on every write of `stack`. Each
    * formatting runs `Error.prepareStackTrace`.
    */
-  function onAnEngineThatFormatsEagerly<T>(run: () => T): T {
+  function onAnEngineThatFormatsEagerly<T>(
+    run: () => T,
+    onFormat: (hook: unknown) => void = () => {},
+  ): T {
     const capture = Object.getOwnPropertyDescriptor(Error, "captureStackTrace");
     const defineProperty = Object.defineProperty;
-    const format = (target: object) =>
-      Error.prepareStackTrace?.(target as Error, []);
+    const format = (target: object) => {
+      onFormat(Error.prepareStackTrace);
+      return Error.prepareStackTrace?.(target as Error, []);
+    };
     defineProperty(Error, "captureStackTrace", {
       configurable: true,
       writable: true,
@@ -559,25 +564,25 @@ describe("totality in catch paths: a custom Error.prepareStackTrace", () => {
     }
   }
 
-  it("creates an error when it throws on an engine that formats eagerly", () => {
-    const error = onAnEngineThatFormatsEagerly(() =>
-      withPrepareStackTrace(throws, () => new BaseError("m")),
+  it("creates an error and logs it without a stack when it throws on an engine that formats eagerly", () => {
+    const log = onAnEngineThatFormatsEagerly(() =>
+      withPrepareStackTrace(throws, () => new BaseError("m").toLogObject()),
     );
 
-    expect(error.message).toBe("m");
-    expect(error.stack).toBeUndefined();
-    expect(error.toLogObject().stack).toBeUndefined();
+    expect(log.message).toBe("m");
+    expect(log.stack).toBeUndefined();
   });
 
-  it("restores the hook after an engine that formats eagerly", () => {
-    const hookAfterTheConstruction = onAnEngineThatFormatsEagerly(() =>
-      withPrepareStackTrace(throws, () => {
-        new BaseError("m");
-        return Error.prepareStackTrace;
-      }),
+  it("never unsets Error.prepareStackTrace on an engine that formats eagerly", () => {
+    const hooksAtEachFormat: unknown[] = [];
+
+    onAnEngineThatFormatsEagerly(
+      () => withPrepareStackTrace(throws, () => new BaseError("m")),
+      (hook) => hooksAtEachFormat.push(hook),
     );
 
-    expect(hookAfterTheConstruction).toBe(throws);
+    expect(hooksAtEachFormat.length).toBeGreaterThan(0);
+    expect(hooksAtEachFormat.filter((hook) => hook !== throws)).toEqual([]);
   });
 
   it("keeps the stack on an engine that formats eagerly when no hook throws", () => {
