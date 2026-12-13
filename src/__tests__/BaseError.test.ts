@@ -275,6 +275,7 @@ describe("BaseError", () => {
       }
 
       function callCreateError() {
+        // Bound first: a tail call drops this frame on JavaScriptCore.
         const error = createError();
         return error;
       }

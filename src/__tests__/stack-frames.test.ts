@@ -388,6 +388,7 @@ describe("the stack of an error whose class constructor did not run", () => {
     ["a proxied class", () => new ProxiedSubclass("m")],
   ])("holds the caller after %s", (_name, create) => {
     function callerOfTheCreation() {
+      // Bound first: a tail call drops this frame on JavaScriptCore.
       const error = create();
       return error;
     }

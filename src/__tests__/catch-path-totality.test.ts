@@ -26,11 +26,8 @@ import { formatsStackOnCapture } from "./stack-formatting.fixture.js";
 /**
  * Captures the stack of `error` again, as a framework can. On V8 that
  * replaces the stack with an engine accessor that formats its header from
- * `name` and `message` on the first read.
- */
-/**
- * A new capture by the test, outside the library. On JavaScriptCore it formats
- * at once through any hook that the test runner set, and that formatting can
+ * `name` and `message` on the first read. On JavaScriptCore the capture
+ * formats at once through any hook that the test runner set, and that can
  * read the message, so the budget assertions count from after this call.
  */
 function captureStackAgain(error: object): void {
@@ -531,6 +528,21 @@ describe("totality in catch paths: a custom Error.prepareStackTrace", () => {
       withPrepareStackTrace(throws, () => error.stack);
 
       expect(error.stack).toBeUndefined();
+    },
+  );
+
+  it.runIf(formatsStackOnCapture)(
+    "keeps the frames formatted at the construction when a later hook throws",
+    () => {
+      const error = new BaseError("m");
+
+      const stackUnderTheHook = withPrepareStackTrace(
+        throws,
+        () => error.stack,
+      );
+
+      expect(stackUnderTheHook).toMatch(/^BaseError: m\n\s+at /);
+      expect(error.stack).toBe(stackUnderTheHook);
     },
   );
 

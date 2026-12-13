@@ -9,6 +9,7 @@ const Errors = defineErrors({
 });
 
 function callerOfTheFactory(message = "no user") {
+  // Bound first: a tail call drops this frame on JavaScriptCore.
   const error = Errors.create.USER_NOT_FOUND(message);
   return error;
 }
