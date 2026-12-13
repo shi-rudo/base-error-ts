@@ -115,6 +115,27 @@ jobs:
       - name: Run the runtime smoke on Bun against the source
         run: bun scripts/runtime-smoke.mjs source
 
+  # Runs the suite on JavaScriptCore. The smoke checks the built package; this
+  # job checks every behavior that the suite pins.
+  test-bun:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Node.js 24.x
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+      - name: Install dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Run the tests on Bun
+        run: pnpm test:bun
+
   smoke-deno:
     runs-on: ubuntu-latest
     steps:
