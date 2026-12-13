@@ -166,7 +166,7 @@ export class BaseError<T extends string> extends Error {
   public readonly timestamp: number = Date.now();
 
   /** The stack from the caller of the constructor, where the host has one. */
-  public override readonly stack?: string;
+  declare public readonly stack?: string;
 
   #redactor?: (log: Record<string, unknown>) => Record<string, unknown>;
 
@@ -1195,26 +1195,38 @@ export class BaseError<T extends string> extends Error {
 
     // A read of the raw stack runs `Error.prepareStackTrace`, which can throw
     // or return a value that is no string.
-    let readRawStack: () => unknown;
-    let internalFrameCount: number;
+    let readRawStack: (() => unknown) | undefined;
+    let internalFrameCount = 0;
     if (typeof V8Error.captureStackTrace === "function") {
-      // V8: capture onto a plain holder, not `this`, so the engine-lazy stack
-      // stays unformatted until our getter reads it. The holder's own header
+      // An engine with captureStackTrace (V8, JavaScriptCore): capture onto a
+      // plain holder, not `this`, so a lazy stack stays unformatted until our
+      // getter reads it. The holder's own header
       // is discarded by #formatStack, which writes `name: message`.
       const holder: { stack?: string } = {};
-      V8Error.captureStackTrace(holder, stackStart ?? this.#classStackStart());
-      readRawStack = () => readProperty(holder, "stack");
-      internalFrameCount = 0;
-    } else {
-      // Non-V8 engines build the stack string eagerly at throw; only the
-      // formatting is deferrable here.
-      let tempStack: unknown;
+      try {
+        V8Error.captureStackTrace(
+          holder,
+          stackStart ?? this.#classStackStart(),
+        );
+        readRawStack = () => readProperty(holder, "stack");
+      } catch {
+        // JavaScriptCore formats in captureStackTrace and runs
+        // `Error.prepareStackTrace` there, so a throwing hook would escape the
+        // constructor. The capture below reads the stack through a guard.
+      }
+    }
+    if (readRawStack === undefined) {
+      // An engine without captureStackTrace, or a capture that threw, takes
+      // the stack of an error thrown here. The read waits for the first read
+      // of `stack`, because JavaScriptCore formats on that read, and a hook
+      // that throws now can be gone by then.
+      let thrown: unknown;
       try {
         throw new Error();
       } catch (e) {
-        tempStack = readProperty(e, "stack");
+        thrown = e;
       }
-      readRawStack = () => tempStack;
+      readRawStack = () => readProperty(thrown, "stack");
       // This method and the constructor of `BaseError`.
       internalFrameCount = 2;
     }
@@ -1239,21 +1251,39 @@ export class BaseError<T extends string> extends Error {
     // and does not redefine over it. On V8 11 (for example Chromium 110 to
     // 119), a redefinition materializes the held stack first. That calls
     // `Error.prepareStackTrace` eagerly for frames that nobody reads.
-    // `delete` discards them without formatting on every engine; V8 12+
-    // (`stack` as a plain accessor pair) needs neither.
-    const ownStack = this as { stack?: string };
-    delete ownStack.stack;
-    Object.defineProperty(this, "stack", {
-      configurable: true,
-      enumerable: false,
-      get: (): string | undefined => {
-        if (kept !== undefined) return kept.value;
-        const formatted = this.#formatStack(readRawStack(), internalFrameCount);
-        install(formatted);
-        return formatted;
-      },
-      set: install,
-    });
+    // `delete` discards them without formatting on V8; V8 12+ (`stack` as a
+    // plain accessor pair) needs neither. JavaScriptCore formats the held
+    // stack on any touch of the property, so a throwing hook makes the
+    // `delete` throw. That `delete` still removes the property, so the
+    // accessor then goes in alone. The hook belongs to the application, and
+    // the constructor leaves it as it is.
+    const installAccessor = (): void => {
+      Object.defineProperty(this, "stack", {
+        configurable: true,
+        enumerable: false,
+        get: (): string | undefined => {
+          if (kept !== undefined) return kept.value;
+          const formatted = this.#formatStack(
+            readRawStack(),
+            internalFrameCount,
+          );
+          install(formatted);
+          return formatted;
+        },
+        set: install,
+      });
+    };
+    try {
+      const ownStack = this as { stack?: string };
+      delete ownStack.stack;
+      installAccessor();
+    } catch {
+      try {
+        installAccessor();
+      } catch {
+        // The error keeps the stack of the engine.
+      }
+    }
   }
 
   /**

@@ -192,6 +192,7 @@ export default [
         URL: "readonly",
         process: "readonly",
         AggregateError: "readonly",
+        Deno: "readonly",
       },
     },
   },

@@ -110,6 +110,10 @@ jobs:
         uses: oven-sh/setup-bun@v2
       - name: Run the runtime smoke on Bun
         run: bun scripts/runtime-smoke.mjs
+      # A consumer of the JSR package runs the TypeScript source, and Bun
+      # transpiles it with its own field semantics.
+      - name: Run the runtime smoke on Bun against the source
+        run: bun scripts/runtime-smoke.mjs source
 
   smoke-deno:
     runs-on: ubuntu-latest
@@ -132,7 +136,9 @@ jobs:
         with:
           deno-version: v2.x
       - name: Run the runtime smoke on Deno
-        run: deno run scripts/runtime-smoke.mjs
+        # The smoke picks the build or the source at run time, and Deno needs
+        # read access for an import whose path it computes.
+        run: deno run --allow-read scripts/runtime-smoke.mjs
 
   # VitePress fails the build on a dead internal link, so the build is the
   # link check of the docs site.

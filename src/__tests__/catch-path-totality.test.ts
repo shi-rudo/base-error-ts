@@ -523,6 +523,96 @@ describe("totality in catch paths: a custom Error.prepareStackTrace", () => {
     expect(error.stack).toBeUndefined();
   });
 
+  /**
+   * Runs `run` on an engine that formats the stack eagerly, as JavaScriptCore
+   * does: in `Error.captureStackTrace`, and on a write of an own `stack`. Each formatting runs `Error.prepareStackTrace`. It does
+   * not model that a `delete` of `stack` formats too; the runtime smoke checks
+   * that on Bun.
+   */
+  function onAnEngineThatFormatsEagerly<T>(
+    run: () => T,
+    onFormat: (hook: unknown) => void = () => {},
+  ): T {
+    const capture = Object.getOwnPropertyDescriptor(Error, "captureStackTrace");
+    const captureFrames = capture?.value as (
+      target: object,
+      start?: unknown,
+    ) => void;
+    const defineProperty = Object.defineProperty;
+    const format = (target: object) => {
+      onFormat(Error.prepareStackTrace);
+      return Error.prepareStackTrace?.(target as Error, []);
+    };
+    defineProperty(Error, "captureStackTrace", {
+      configurable: true,
+      writable: true,
+      value: (target: object, start?: unknown) => {
+        onFormat(Error.prepareStackTrace);
+        captureFrames(target, start);
+        const formatted: unknown = Reflect.get(target, "stack");
+        defineProperty(target, "stack", {
+          value: formatted,
+          configurable: true,
+        });
+      },
+    });
+    Object.defineProperty = <O>(
+      target: O,
+      key: PropertyKey,
+      attributes: PropertyDescriptor & ThisType<unknown>,
+    ): O => {
+      if (
+        key === "stack" &&
+        target instanceof Error &&
+        Object.prototype.hasOwnProperty.call(target, "stack")
+      ) {
+        format(target);
+      }
+      return defineProperty(target, key, attributes);
+    };
+    try {
+      return run();
+    } finally {
+      Object.defineProperty = defineProperty;
+      if (capture) defineProperty(Error, "captureStackTrace", capture);
+    }
+  }
+
+  it("creates an error and logs it without a stack when it throws on an engine that formats eagerly", () => {
+    const log = onAnEngineThatFormatsEagerly(() =>
+      withPrepareStackTrace(throws, () => new BaseError("m").toLogObject()),
+    );
+
+    expect(log.message).toBe("m");
+    expect(log.stack).toBeUndefined();
+  });
+
+  it("never unsets Error.prepareStackTrace on an engine that formats eagerly", () => {
+    const hooksAtEachFormat: unknown[] = [];
+
+    onAnEngineThatFormatsEagerly(
+      () => withPrepareStackTrace(throws, () => new BaseError("m")),
+      (hook) => hooksAtEachFormat.push(hook),
+    );
+
+    expect(hooksAtEachFormat.length).toBeGreaterThan(0);
+    expect(hooksAtEachFormat.filter((hook) => hook !== throws)).toEqual([]);
+  });
+
+  it("keeps the frames on an engine that formats eagerly when no hook throws", () => {
+    const error = onAnEngineThatFormatsEagerly(() => new BaseError("m"));
+
+    expect(String(error.stack)).toMatch(/^BaseError: m\n\s+at /);
+  });
+
+  it("has frames on an engine that formats eagerly when the stack is read after the throwing hook is gone", () => {
+    const error = onAnEngineThatFormatsEagerly(() =>
+      withPrepareStackTrace(throws, () => new BaseError("m")),
+    );
+
+    expect(String(error.stack)).toMatch(/^BaseError: m\n\s+at /);
+  });
+
   it("creates an error when it throws on an engine without captureStackTrace", () => {
     const descriptor = Object.getOwnPropertyDescriptor(
       Error,
