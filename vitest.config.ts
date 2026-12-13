@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
-    include: ["**/*.test.ts"],
+    include: ["src/__tests__/**/*.test.ts"],
     typecheck: {
       tsconfig: "./tsconfig.vitest.json",
     },

@@ -97,6 +97,7 @@
     "typecheck:examples": "tsc --noEmit -p tsconfig.examples.json",
     "format": "prettier --write .",
     "build": "pnpm typecheck && pnpm test:run && pnpm lint && tsup && node scripts/verify-doc-links.mjs",
+    "verify": "pnpm typecheck && pnpm typecheck:examples && pnpm lint && pnpm test:coverage && pnpm test:workers",
     "docs:dev": "vitepress dev docs",
     "docs:build": "node scripts/verify-doc-snippets.mjs && vitepress build docs",
     "docs:preview": "vitepress preview docs",

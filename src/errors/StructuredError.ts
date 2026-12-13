@@ -165,9 +165,7 @@ export class StructuredError<
    *
    * @param options - Configuration object containing all error metadata
    */
-  public /*#__PURE__*/ constructor(
-    options: ErrorOptions<TCode, TCategory, TDetails>,
-  ) {
+  public constructor(options: ErrorOptions<TCode, TCategory, TDetails>) {
     super(options.message, options.cause, {
       name: options.code,
     });

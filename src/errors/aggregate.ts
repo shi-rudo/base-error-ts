@@ -56,7 +56,7 @@ export class StructuredAggregateError<
    */
   public readonly errors: readonly unknown[];
 
-  public /*#__PURE__*/ constructor(
+  public constructor(
     options: StructuredAggregateErrorOptions<TCode, TCategory, TDetails>,
   ) {
     super(options);

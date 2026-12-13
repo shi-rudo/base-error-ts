@@ -197,8 +197,7 @@ export class BaseError<T extends string> extends Error {
    * @param cause - Optional underlying error or extra context
    * @param options - Optional runtime name settings
    */
-  // The /*#__PURE__*/ pragma lets tree-shakers know the constructor is side-effect free
-  public /*#__PURE__*/ constructor(
+  public constructor(
     message: string,
     cause?: unknown,
     options: BaseErrorOptions = {},
@@ -298,7 +297,7 @@ export class BaseError<T extends string> extends Error {
     return this;
   }
 
-  /*#__PURE__*/ static #denyListRedactor(
+  static #denyListRedactor(
     keys: readonly string[],
     mask: RedactMask,
   ): (log: Record<string, unknown>) => Record<string, unknown> {
@@ -309,7 +308,7 @@ export class BaseError<T extends string> extends Error {
     );
   }
 
-  /*#__PURE__*/ static #allowListRedactor(
+  static #allowListRedactor(
     keys: readonly string[],
     mask: RedactMask,
   ): (log: Record<string, unknown>) => Record<string, unknown> {
@@ -370,11 +369,7 @@ export class BaseError<T extends string> extends Error {
     return this;
   }
 
-  /*#__PURE__*/ static #applyMask(
-    mask: RedactMask,
-    value: unknown,
-    key: string,
-  ): unknown {
+  static #applyMask(mask: RedactMask, value: unknown, key: string): unknown {
     return typeof mask === "function" ? mask(value, key) : mask;
   }
 
@@ -384,7 +379,7 @@ export class BaseError<T extends string> extends Error {
    * an outer policy meets plain data only. One copy context per walk bounds
    * the results of all its mask calls together.
    */
-  /*#__PURE__*/ static #maskApplier(
+  static #maskApplier(
     mask: RedactMask,
   ): (value: unknown, key: string) => unknown {
     if (typeof mask === "string") return () => mask;
@@ -539,7 +534,7 @@ export class BaseError<T extends string> extends Error {
    * custom policy that throws. A full log object would be fail-open: the
    * override can be the step that scrubs a field.
    */
-  /*#__PURE__*/ static #dispatchedLogObject(
+  static #dispatchedLogObject(
     error: BaseError<string>,
   ): Record<string, unknown> {
     try {
@@ -577,7 +572,7 @@ export class BaseError<T extends string> extends Error {
    * which the function reads before the custom policy runs. At a cause
    * position, a marker of the serializer passes as it is.
    */
-  /*#__PURE__*/ static #applyPolicies(
+  static #applyPolicies(
     error: BaseError<string>,
     node: Record<string, unknown>,
     context: LogBuildContext,
@@ -610,9 +605,7 @@ export class BaseError<T extends string> extends Error {
     return triage;
   }
 
-  /*#__PURE__*/ static #isLogRecord(
-    value: unknown,
-  ): value is Record<string, unknown> {
+  static #isLogRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
@@ -735,7 +728,7 @@ export class BaseError<T extends string> extends Error {
    * the record at the width cap. One reader for the root and for a cause, so
    * both positions carry the same fields under the same rules.
    */
-  /*#__PURE__*/ static #nodeOwnFields(
+  static #nodeOwnFields(
     value: unknown,
     context: LogBuildContext,
   ): Record<string, unknown> {
@@ -795,7 +788,7 @@ export class BaseError<T extends string> extends Error {
    * A synchronous throw drops payload, stack, and links from this node.
    * Successful custom output remains consumer-controlled.
    */
-  /*#__PURE__*/ static #guardRedactor(
+  static #guardRedactor(
     redactor: (log: Record<string, unknown>) => Record<string, unknown>,
     denied?: ReadonlySet<string>,
   ): (raw: Record<string, unknown>) => Record<string, unknown> {
@@ -813,7 +806,7 @@ export class BaseError<T extends string> extends Error {
    * The own, correctly typed triage fields of `raw`, without the keys of a
    * deny-list, and the redaction-failure marker as the message.
    */
-  /*#__PURE__*/ static #triageRecord(
+  static #triageRecord(
     raw: Record<string, unknown>,
     denied: ReadonlySet<string> | undefined,
   ): Record<string, unknown> {
@@ -908,7 +901,7 @@ export class BaseError<T extends string> extends Error {
    * deny-list of the instance, then the deny-list of the floor, each only if
    * it covers `"message"`. `undefined` without either.
    */
-  /*#__PURE__*/ #messageFilter(): MessageFilter | undefined {
+  #messageFilter(): MessageFilter | undefined {
     const instanceMask = this.#messageMask;
     const floorMask = this.#floor?.messageMask;
     if (instanceMask === undefined && floorMask === undefined) return undefined;
@@ -932,7 +925,7 @@ export class BaseError<T extends string> extends Error {
    * (Node.js 14+, Deno, Cloudflare Workers, browsers) without version detection,
    * since Object.defineProperty is ES5 and universally supported.
    */
-  /*#__PURE__*/ #setCause(cause: unknown): void {
+  #setCause(cause: unknown): void {
     try {
       Object.defineProperty(this, "cause", {
         value: cause,
@@ -967,7 +960,7 @@ export class BaseError<T extends string> extends Error {
    * returns it, and a redaction floor masks it after that. A throwing policy
    * collapses that node to the triage envelope and nothing above it.
    */
-  /*#__PURE__*/ static #serializeCause(
+  static #serializeCause(
     cause: unknown,
     walk: CauseWalk,
     depth: number,
@@ -980,7 +973,7 @@ export class BaseError<T extends string> extends Error {
     }
   }
 
-  /*#__PURE__*/ static #serializeCauseNode(
+  static #serializeCauseNode(
     cause: unknown,
     walk: CauseWalk,
     depth: number,
@@ -1025,7 +1018,7 @@ export class BaseError<T extends string> extends Error {
    * holds its envelope, its structured fields, its own fields, its members
    * and its cause. Its own sticky policy masks the node last.
    */
-  /*#__PURE__*/ static #serializeErrorNode(
+  static #serializeErrorNode(
     cause: Error,
     walk: CauseWalk,
     depth: number,
@@ -1152,7 +1145,7 @@ export class BaseError<T extends string> extends Error {
    * aggregate ends in the circular marker. `depth` is the cause hop of the
    * aggregate that holds the members.
    */
-  /*#__PURE__*/ static #serializeAggregate(
+  static #serializeAggregate(
     aggregate: AggregateMembers,
     walk: CauseWalk,
     depth: number,
@@ -1196,7 +1189,7 @@ export class BaseError<T extends string> extends Error {
    * first capture costs ~1 microsecond. The `delete` of the own `stack` in
    * this method discards it unformatted.
    */
-  /*#__PURE__*/ #installLazyStack(stackStart: StackStart | undefined): void {
+  #installLazyStack(stackStart: StackStart | undefined): void {
     // Cast Error to our local interface for type-safe access.
     const V8Error = Error as V8ErrorConstructor;
 
@@ -1271,7 +1264,7 @@ export class BaseError<T extends string> extends Error {
    * stack starts below the `BaseError` constructor, because a frame too many
    * costs less than no frame.
    */
-  /*#__PURE__*/ #classStackStart(): StackStart {
+  #classStackStart(): StackStart {
     const ownClass: { prototype?: unknown } | null | undefined =
       this.constructor;
     const classOnStack =
@@ -1288,10 +1281,7 @@ export class BaseError<T extends string> extends Error {
    * can hold the same text as an internal frame, for example
    * `new BaseErrorMapper`.
    */
-  /*#__PURE__*/ #formatStack(
-    stack: unknown,
-    internalFrameCount: number,
-  ): string | undefined {
+  #formatStack(stack: unknown, internalFrameCount: number): string | undefined {
     if (typeof stack !== "string" || !stack) {
       return undefined;
     }
