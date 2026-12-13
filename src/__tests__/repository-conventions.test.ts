@@ -265,7 +265,7 @@ describe.skipIf(!insideGitCheckout)(
 
     function longSentenceCount(path: string): number {
       return proseUnits(readRepositoryFile(path))
-        .flatMap((unit) => unit.split(/(?<=[.!?])\s+/))
+        .flatMap((unit) => unit.split(/(?<=[.!?]\**)\s+/))
         .filter((sentence) => sentence.split(" ").length > maxWords).length;
     }
 
