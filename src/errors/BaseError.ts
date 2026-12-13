@@ -1195,19 +1195,28 @@ export class BaseError<T extends string> extends Error {
 
     // A read of the raw stack runs `Error.prepareStackTrace`, which can throw
     // or return a value that is no string.
-    let readRawStack: () => unknown;
-    let internalFrameCount: number;
+    let readRawStack: (() => unknown) | undefined;
+    let internalFrameCount = 0;
     if (typeof V8Error.captureStackTrace === "function") {
       // V8: capture onto a plain holder, not `this`, so the engine-lazy stack
       // stays unformatted until our getter reads it. The holder's own header
       // is discarded by #formatStack, which writes `name: message`.
       const holder: { stack?: string } = {};
-      V8Error.captureStackTrace(holder, stackStart ?? this.#classStackStart());
-      readRawStack = () => readProperty(holder, "stack");
-      internalFrameCount = 0;
-    } else {
-      // Non-V8 engines build the stack string eagerly at throw; only the
-      // formatting is deferrable here.
+      try {
+        V8Error.captureStackTrace(
+          holder,
+          stackStart ?? this.#classStackStart(),
+        );
+        readRawStack = () => readProperty(holder, "stack");
+      } catch {
+        // JavaScriptCore formats in captureStackTrace and runs
+        // `Error.prepareStackTrace` there, so a throwing hook would escape the
+        // constructor. The capture below reads the stack through a guard.
+      }
+    }
+    if (readRawStack === undefined) {
+      // An engine without captureStackTrace, or after a capture that threw,
+      // builds the stack string at throw; only the formatting is deferrable.
       let tempStack: unknown;
       try {
         throw new Error();
@@ -1239,21 +1248,33 @@ export class BaseError<T extends string> extends Error {
     // and does not redefine over it. On V8 11 (for example Chromium 110 to
     // 119), a redefinition materializes the held stack first. That calls
     // `Error.prepareStackTrace` eagerly for frames that nobody reads.
-    // `delete` discards them without formatting on every engine; V8 12+
-    // (`stack` as a plain accessor pair) needs neither.
-    const ownStack = this as { stack?: string };
-    delete ownStack.stack;
-    Object.defineProperty(this, "stack", {
-      configurable: true,
-      enumerable: false,
-      get: (): string | undefined => {
-        if (kept !== undefined) return kept.value;
-        const formatted = this.#formatStack(readRawStack(), internalFrameCount);
-        install(formatted);
-        return formatted;
-      },
-      set: install,
-    });
+    // `delete` discards them without formatting on V8; V8 12+ (`stack` as a
+    // plain accessor pair) needs neither. JavaScriptCore formats the held
+    // stack on any touch of the property, so a throwing hook blocks the
+    // replacement there, and the replacement runs again without the hook.
+    const replaceStack = (): void => {
+      const ownStack = this as { stack?: string };
+      delete ownStack.stack;
+      Object.defineProperty(this, "stack", {
+        configurable: true,
+        enumerable: false,
+        get: (): string | undefined => {
+          if (kept !== undefined) return kept.value;
+          const formatted = this.#formatStack(
+            readRawStack(),
+            internalFrameCount,
+          );
+          install(formatted);
+          return formatted;
+        },
+        set: install,
+      });
+    };
+    try {
+      replaceStack();
+    } catch {
+      runWithoutPrepareStackTrace(replaceStack);
+    }
   }
 
   /**
@@ -1365,6 +1386,37 @@ export function setRedactionFloor(
  * it. Call `new` directly after this, and clear it in a `finally`. No entry
  * point exports it.
  */
+/**
+ * Runs `run` with `Error.prepareStackTrace` unset and sets the hook back
+ * afterwards. It assigns the hook as a consumer does: Bun tracks the hook
+ * through assignment, and `Object.defineProperty` cuts that link. If the hook
+ * cannot be unset, or `run` fails again, the error keeps the stack of the
+ * engine, because a constructor that throws replaces the original error in a
+ * `catch` block.
+ */
+function runWithoutPrepareStackTrace(run: () => void): void {
+  const errorConstructor: { prepareStackTrace?: unknown } = Error;
+  let hook: unknown;
+  try {
+    hook = errorConstructor.prepareStackTrace;
+    errorConstructor.prepareStackTrace = undefined;
+  } catch {
+    return;
+  }
+  try {
+    run();
+  } catch {
+    // The error keeps the stack of the engine.
+  } finally {
+    try {
+      errorConstructor.prepareStackTrace = hook;
+    } catch {
+      // A setter that accepted the unset and then throws is consumer code
+      // that the constructor cannot repair.
+    }
+  }
+}
+
 export function setNextStackStart(start: StackStart | undefined): void {
   nextStackStart = start;
 }

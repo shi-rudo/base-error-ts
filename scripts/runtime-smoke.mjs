@@ -161,6 +161,41 @@ check(
     .message === "m",
 );
 
+// A throwing Error.prepareStackTrace must not break the constructor.
+// JavaScriptCore runs the hook in captureStackTrace and on any touch of the
+// own stack, so the constructor unsets the hook for a moment. The hook must
+// stay the one that the consumer set, and a later assignment must still work.
+const throwingHook = () => {
+  throw new Error("prepareStackTrace failed");
+};
+Error.prepareStackTrace = throwingHook;
+let hookedError;
+let hookedStack = "not read";
+try {
+  hookedError = new BaseError("m");
+  hookedStack = hookedError.stack;
+} catch {
+  hookedError = undefined;
+}
+const hookAfterTheConstruction = Error.prepareStackTrace;
+Error.prepareStackTrace = undefined;
+check(
+  "a throwing Error.prepareStackTrace leaves the constructor intact",
+  hookedError?.message === "m" && hookedStack === undefined,
+);
+check(
+  "the constructor keeps the Error.prepareStackTrace of the consumer",
+  hookAfterTheConstruction === throwingHook,
+);
+Error.prepareStackTrace = () => "custom stack";
+const customStack = new Error("m").stack;
+Error.prepareStackTrace = undefined;
+check(
+  "an Error.prepareStackTrace assigned after the constructor takes effect",
+  customStack === "custom stack" &&
+    typeof new BaseError("m").stack === "string",
+);
+
 // Totality: a hostile cause must not break the log path.
 const hostile = new Error("hostile");
 Object.defineProperty(hostile, "stack", {

@@ -523,6 +523,69 @@ describe("totality in catch paths: a custom Error.prepareStackTrace", () => {
     expect(error.stack).toBeUndefined();
   });
 
+  /**
+   * Runs `run` on an engine that formats the stack eagerly, as JavaScriptCore
+   * does: in `Error.captureStackTrace` and on every write of `stack`. Each
+   * formatting runs `Error.prepareStackTrace`.
+   */
+  function onAnEngineThatFormatsEagerly<T>(run: () => T): T {
+    const capture = Object.getOwnPropertyDescriptor(Error, "captureStackTrace");
+    const defineProperty = Object.defineProperty;
+    const format = (target: object) =>
+      Error.prepareStackTrace?.(target as Error, []);
+    defineProperty(Error, "captureStackTrace", {
+      configurable: true,
+      writable: true,
+      value: (target: object) => {
+        defineProperty(target, "stack", {
+          value: format(target),
+          configurable: true,
+        });
+      },
+    });
+    Object.defineProperty = <O>(
+      target: O,
+      key: PropertyKey,
+      attributes: PropertyDescriptor & ThisType<unknown>,
+    ): O => {
+      if (key === "stack" && target instanceof Error) format(target);
+      return defineProperty(target, key, attributes);
+    };
+    try {
+      return run();
+    } finally {
+      Object.defineProperty = defineProperty;
+      if (capture) defineProperty(Error, "captureStackTrace", capture);
+    }
+  }
+
+  it("creates an error when it throws on an engine that formats eagerly", () => {
+    const error = onAnEngineThatFormatsEagerly(() =>
+      withPrepareStackTrace(throws, () => new BaseError("m")),
+    );
+
+    expect(error.message).toBe("m");
+    expect(error.stack).toBeUndefined();
+    expect(error.toLogObject().stack).toBeUndefined();
+  });
+
+  it("restores the hook after an engine that formats eagerly", () => {
+    const hookAfterTheConstruction = onAnEngineThatFormatsEagerly(() =>
+      withPrepareStackTrace(throws, () => {
+        new BaseError("m");
+        return Error.prepareStackTrace;
+      }),
+    );
+
+    expect(hookAfterTheConstruction).toBe(throws);
+  });
+
+  it("keeps the stack on an engine that formats eagerly when no hook throws", () => {
+    const error = onAnEngineThatFormatsEagerly(() => new BaseError("m"));
+
+    expect(String(error.stack)).toMatch(/^BaseError: m/);
+  });
+
   it("creates an error when it throws on an engine without captureStackTrace", () => {
     const descriptor = Object.getOwnPropertyDescriptor(
       Error,
