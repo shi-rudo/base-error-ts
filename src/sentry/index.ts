@@ -14,6 +14,7 @@
 import { logObjectOf } from "../index.js";
 import {
   isArrayValue,
+  isObjectLike,
   readOwnEnumerableKeys,
   readProperty,
 } from "../errors/guarded-read.js";
@@ -147,6 +148,16 @@ function keepException(exception: SentryException): void {
 }
 
 /**
+ * Whether the exception must take the logged text. A raw name or message that
+ * is an object is data, and the policy masks its leaves in the log object
+ * only. Sentry copies the object, or a text from inside it, so the exception
+ * never keeps it.
+ */
+function differsFromRaw(logged: string | undefined, raw: unknown): boolean {
+  return isObjectLike(raw) || logged !== textOf(raw);
+}
+
+/**
  * Writes the name and the message of the log node into the exception where
  * they differ from the raw name and message of the error: there a policy
  * masked them, or the log object holds a marker. Elsewhere the exception
@@ -164,10 +175,10 @@ function writePolicyChanges(
   }
   const name = textOf(node.name);
   const message = textOf(node.message);
-  if (name !== textOf(readProperty(position?.error, "name"))) {
+  if (differsFromRaw(name, readProperty(position?.error, "name"))) {
     exception.type = name;
   }
-  if (message !== textOf(readProperty(position?.error, "message"))) {
+  if (differsFromRaw(message, readProperty(position?.error, "message"))) {
     exception.value = message;
   }
   keepException(exception);

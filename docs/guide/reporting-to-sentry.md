@@ -126,6 +126,9 @@ For an error that denies `message` and `email`, the event holds this (shortened)
 - If you set `maxValueLength`, Sentry cuts a message before the hook runs. A
   message without a policy keeps the cut value. A masked message is the mask,
   which the hook writes as it is.
+- If the `name` or the `message` of an error is an object, the exception does
+  not carry it, with or without a policy. The `error` context holds it, masked
+  by the policy.
 - For an error without a policy, the `error` context holds its raw message
   and stack. An integration that scrubs the exception values does not reach
   the context. If you scrub messages in an integration, scrub the `error`

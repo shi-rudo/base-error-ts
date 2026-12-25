@@ -14,6 +14,8 @@
 
 - **`matchErrorCode` and `Catalog.match` run only an own `_` catch-all.** A `_` handler that the table inherits ran, although only an own property counts as a handler. Such a table now throws. Write the table as an object literal.
 
+- **The Sentry `beforeSend` keeps no raw `name` or `message` that is an object.** The log object masks such an object as data, but the exception of the event kept its raw content. This held for the error, for a cause and for a member of an aggregate. Now the exception does not carry the object, and the `error` context holds its masked form.
+
 - **The Sentry `beforeSend` sends no raw message when the log object is no record.** A `redactWith` callback in JavaScript can return nothing. The event then kept the raw message of the error and of each cause. Now each exception gets the value `[No log node]`. An exception whose record has no name and no message gets it too.
 
 ## 10.0.1 - 2026-12-13

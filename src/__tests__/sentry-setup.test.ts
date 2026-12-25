@@ -468,6 +468,55 @@ describe("the Sentry setup", () => {
     },
   );
 
+  it.each(["name", "message"])(
+    "sends no raw %s that is an object, on the error and on its cause",
+    async (field) => {
+      const withObjectField = (error: Error): Error =>
+        Object.defineProperty(error, field, { value: { email: SECRET_EMAIL } });
+      const error = new StructuredError({
+        code: "USER_NOT_FOUND",
+        category: "NOT_FOUND",
+        retryable: false,
+        message: "lookup failed",
+        cause: withObjectField(new Error("query failed")),
+      }).redactAllow([]);
+
+      const { body, event } = await sentCapture((scope) =>
+        scope.captureException(withObjectField(error)),
+      );
+
+      expect(body).not.toContain(SECRET_EMAIL);
+      expect(exceptionsOf(event)).toHaveLength(2);
+    },
+  );
+
+  it("sends no text that a Sentry SDK took from inside a message object", () => {
+    const error = new Error("x");
+    Object.defineProperty(error, "message", {
+      value: { error: { message: SECRET_MESSAGE } },
+    });
+    const wrapped = new BaseError("outer", error).redactAllow([]);
+    const event = {
+      exception: {
+        values: [
+          { type: "BaseError", value: "outer", mechanism: { exception_id: 0 } },
+          {
+            type: "Error",
+            value: SECRET_MESSAGE,
+            mechanism: { exception_id: 1, parent_id: 0, source: "cause" },
+          },
+        ],
+      },
+    };
+
+    const sent = beforeSend(event, { originalException: wrapped });
+
+    expect(sent.exception.values).toMatchObject([
+      { type: "BaseError", value: "outer" },
+      { type: "Error", value: undefined },
+    ]);
+  });
+
   it("writes the placeholder value when redactWith drops the name and the message", async () => {
     const error = new StructuredError({
       code: "USER_NOT_FOUND",
