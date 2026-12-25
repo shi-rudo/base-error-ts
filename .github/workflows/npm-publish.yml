@@ -52,9 +52,10 @@ jobs:
         run: node scripts/verify-tag-is-main-tip.mjs
 
       # Trusted Publishing needs npm 11.5.1 or later. The step does not rely
-      # on the npm that the Node.js release bundles.
+      # on the npm that the Node.js release bundles. This job can publish the
+      # package, so a new npm is a deliberate bump, not a side effect of a run.
       - name: Use a publish-capable npm
-        run: npm install -g npm@latest
+        run: npm install -g npm@12.2.3
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -62,7 +63,7 @@ jobs:
           run_install: false
 
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       # A tag that disagrees with the manifest publishes a version nobody
       # tagged. Fail here rather than on the registry. The skill ships in

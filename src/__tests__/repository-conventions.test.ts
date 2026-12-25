@@ -204,6 +204,43 @@ describe.skipIf(!insideGitCheckout)("package manifests", () => {
   });
 });
 
+describe.skipIf(!insideGitCheckout)("workflow installs", () => {
+  const workflowCommands = files
+    .filter((path) => /^\.github\/workflows\/.*\.ya?ml$/.test(path))
+    .flatMap((path) =>
+      readRepositoryFile(path)
+        .split("\n")
+        .map((line, index) => ({ line, place: `${path}:${index + 1}` })),
+    )
+    .filter(({ line }) => !/^\s*#/.test(line));
+
+  it("installs with the frozen lockfile in every workflow", () => {
+    const installs = workflowCommands.filter(({ line }) =>
+      /\bpnpm (install|i)\b/.test(line),
+    );
+
+    const offenders = installs
+      .filter(({ line }) => !/ --frozen-lockfile(\s|$)/.test(line))
+      .map(({ place }) => place);
+
+    expect(installs.length).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+
+  it("pins npm to an exact version in every workflow", () => {
+    const npmInstalls = workflowCommands.filter(({ line }) =>
+      /\bnpm (install|i) .*\bnpm(@|\s|$)/.test(line),
+    );
+
+    const offenders = npmInstalls
+      .filter(({ line }) => !/ npm@\d+\.\d+\.\d+(\s|$)/.test(line))
+      .map(({ place }) => place);
+
+    expect(npmInstalls.length).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe.skipIf(!insideGitCheckout)("prose", () => {
   const proseFiles = files.filter(
     (path) =>
