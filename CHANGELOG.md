@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **An async `onProject` that rejects no longer ends the Node process.** The rejection was unhandled, although the guide says that an observer cannot break `project`. The library now handles it. The same holds for an async `projectDetails`, an async function mask, and an async `details` schema in `Catalog.fromJSON`. The results stay the same: `toProblem` omits such `details`, the log writes `{}` for such a mask, and `fromJSON` throws.
+
+- **`ValidationError.addIssues` takes a list of any length.** On Node, a list of about 125,000 issues threw a `RangeError`, and that error replaced the validation error.
+
+- **An unreadable own log field costs only itself.** If `buildOwnLogFields` returned a revoked Proxy in a field, the log lost that field and every field after it. Now the field reads `[Unserializable value]`, and the other fields stay.
+
+- **`someCauseChain` finds a node that is `undefined`.** For `new AggregateError([undefined])` with `aggregates: true`, a predicate that matches `undefined` got `false`. `filterCauseChain` found the node.
+
+- **`matchErrorCode` and `Catalog.match` run only an own `_` catch-all.** A `_` handler that the table inherits ran, although only an own property counts as a handler. Such a table now throws. Write the table as an object literal.
+
+- **The Sentry `beforeSend` keeps no raw `name` or `message` that is an object.** The log object masks such an object as data, but the exception of the event kept its raw content. This held for the error, for a cause and for a member of an aggregate. Now the exception does not carry the object, and the `error` context holds its masked form.
+
+- **The Sentry `beforeSend` sends no raw message when the log object is no record.** A `redactWith` callback in JavaScript can return nothing. The event then kept the raw message of the error and of each cause. Now each exception gets the value `[No log node]`. An exception whose record has no name and no message gets it too.
+
 ## 10.0.1 - 2026-12-13
 
 ### Fixed

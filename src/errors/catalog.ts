@@ -7,6 +7,7 @@ import {
 } from "./BaseError.js";
 import type { BuiltInRedactionPolicy, RedactionFloor } from "./BaseError.js";
 import { UNKNOWN_ERROR_DEFAULTS } from "./defaults.js";
+import { ignoreRejection } from "./dropped-promise.js";
 import { isArrayValue, isInstanceOf, readProperty } from "./guarded-read.js";
 import { cloneJsonSafe } from "./json-safe.js";
 import type { JsonSafeValue } from "./json-safe.js";
@@ -491,6 +492,7 @@ function restoredDetails(
   if (validate === undefined) return undefined;
   const result = validate(details);
   if (typeof readProperty(result, "then") === "function") {
+    ignoreRejection(result);
     throw new Error(
       `fromJSON: the details schema of key "${key}" returned a promise; a details schema must validate synchronously`,
     );
@@ -804,7 +806,8 @@ export function defineErrors(
       }
       const key = keyByCode.get(error.code);
       const handler =
-        (key === undefined ? undefined : ownCase(cases, key)) ?? cases._;
+        (key === undefined ? undefined : ownCase(cases, key)) ??
+        ownCase(cases, "_");
 
       if (!handler) {
         throw new Error(

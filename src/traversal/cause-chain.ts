@@ -258,7 +258,12 @@ export function someCauseChain(
   predicate: (e: unknown) => boolean,
   options?: number | CauseTraversalOptions,
 ): boolean {
-  return findInCauseChain(error, predicate, options) !== undefined;
+  // Not through findInCauseChain: a match on an undefined node, such as the
+  // member of `Promise.reject()`, reads as no match there.
+  for (const current of traverse(error, options)) {
+    if (predicate(current)) return true;
+  }
+  return false;
 }
 
 /**

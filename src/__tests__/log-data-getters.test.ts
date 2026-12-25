@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BaseError } from "../index.js";
+import { hostileProxy, revokedProxy } from "./hostile-values.fixture.js";
 
 type Log = Record<string, unknown>;
 
@@ -28,6 +29,19 @@ describe("failed reads in copied log data", () => {
     const log = new Fields(hostileFields()).toLogObject();
 
     expect(log).toMatchObject({
+      before: 1,
+      failed: "[Unserializable value]",
+      after: 2,
+    });
+  });
+
+  it.each([
+    ["a revoked Proxy", revokedProxy],
+    ["a Proxy whose traps throw", () => hostileProxy()],
+  ])("marks an own field that is %s, and keeps the next field", (_, value) => {
+    const log = new Fields({ before: 1, failed: value(), after: 2 });
+
+    expect(log.toLogObject()).toMatchObject({
       before: 1,
       failed: "[Unserializable value]",
       after: 2,

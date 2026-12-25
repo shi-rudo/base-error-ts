@@ -14,10 +14,11 @@
 import { logObjectOf } from "../index.js";
 import {
   isArrayValue,
+  isObjectLike,
   readOwnEnumerableKeys,
   readProperty,
 } from "../errors/guarded-read.js";
-import { isNativeError } from "../errors/native-error.js";
+import { isReadableNativeError } from "../errors/native-error.js";
 import { MAX_LOG_NODES } from "../errors/walker-bounds.js";
 
 /** The parts of a Sentry exception that the setup reads and writes. */
@@ -44,15 +45,6 @@ type LogNode = Record<string, unknown>;
  */
 type Position = { readonly node: unknown; readonly error: unknown };
 
-/** `isNativeError` reads the prototype first, and a Proxy can throw there. */
-function isErrorValue(value: unknown): value is Error {
-  try {
-    return isNativeError(value);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The error that Sentry builds the exception of an event from. For an error,
  * that is the error itself. For an object, Sentry takes its first own
@@ -60,11 +52,11 @@ function isErrorValue(value: unknown): value is Error {
  * exception from Sentry, and the value carries no policy.
  */
 function reportedError(original: unknown): Error | undefined {
-  if (isErrorValue(original)) return original;
+  if (isReadableNativeError(original)) return original;
   if (typeof original !== "object" || original === null) return undefined;
   for (const key of readOwnEnumerableKeys(original, MAX_LOG_NODES)) {
     const value = readProperty(original, key);
-    if (isErrorValue(value)) return value;
+    if (isReadableNativeError(value)) return value;
   }
   return undefined;
 }
@@ -145,9 +137,24 @@ const NO_LOG_NODE_VALUE = "[No log node]";
 function writeNode(exception: SentryException, node: unknown): void {
   exception.type = isLogNode(node) ? textOf(node.name) : undefined;
   exception.value = isLogNode(node) ? textOf(node.message) : textOf(node);
+  keepException(exception);
+}
+
+/** Gives an exception without a type and a value the placeholder value. */
+function keepException(exception: SentryException): void {
   if (exception.type === undefined && exception.value === undefined) {
     exception.value = NO_LOG_NODE_VALUE;
   }
+}
+
+/**
+ * Whether the exception must take the logged text. A raw name or message that
+ * is an object is data, and the policy masks its leaves in the log object
+ * only. Sentry copies the object, or a text from inside it, so the exception
+ * never keeps it.
+ */
+function differsFromRaw(logged: string | undefined, raw: unknown): boolean {
+  return isObjectLike(raw) || logged !== textOf(raw);
 }
 
 /**
@@ -168,12 +175,13 @@ function writePolicyChanges(
   }
   const name = textOf(node.name);
   const message = textOf(node.message);
-  if (name !== textOf(readProperty(position?.error, "name"))) {
+  if (differsFromRaw(name, readProperty(position?.error, "name"))) {
     exception.type = name;
   }
-  if (message !== textOf(readProperty(position?.error, "message"))) {
+  if (differsFromRaw(message, readProperty(position?.error, "message"))) {
     exception.value = message;
   }
+  keepException(exception);
 }
 
 /**
@@ -195,8 +203,9 @@ export function beforeSend<E extends SentryEvent>(
   const exceptions = event.exception?.values;
   const error = reportedError(hint.originalException);
   if (exceptions === undefined || error === undefined) return event;
+  // A log object that is no record gives no name and no message, so each
+  // exception gets the placeholder or the marker instead of its raw text.
   const logObject = logObjectOf(error);
-  if (!isLogNode(logObject)) return event;
   const root: Position = { node: logObject, error };
   const positions = positionsById(exceptions, root);
   for (const exception of exceptions) {

@@ -111,7 +111,9 @@ export class ValidationError<
   }
 
   public addIssues(issues: readonly ValidationIssue[]): this {
-    this.#issues.push(...issues);
+    // Not `push(...issues)`: an engine limits the length of an argument list.
+    // The copy keeps the loop finite when the caller passes the live `issues`.
+    for (const issue of [...issues]) this.#issues.push(issue);
     return this;
   }
 

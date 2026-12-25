@@ -143,7 +143,8 @@ export type ProjectionOutcome =
 /**
  * Fire-and-forget observer invoked once per {@link project}. The central place
  * to log the technical error alongside the emitted public code and outcome. If
- * it throws, the projector swallows it: telemetry must never break totality.
+ * it throws, or if an async observer rejects, the projector swallows it:
+ * telemetry must never break totality.
  */
 export type OnProject = (
   error: unknown,

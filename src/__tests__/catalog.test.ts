@@ -880,6 +880,20 @@ describe("Catalog.match", () => {
     );
   });
 
+  it("throws for a table that only inherits its `_` catch-all", () => {
+    const table = Object.create({ _: () => "inherited" }) as {
+      _: () => string;
+    };
+
+    const Errors = defineErrors({
+      USER_NOT_FOUND: { category: "NOT_FOUND", retryable: false },
+    });
+
+    expect(() =>
+      Errors.match(Errors.create.USER_NOT_FOUND("missing"), table),
+    ).toThrow(/no case for key "USER_NOT_FOUND"/);
+  });
+
   it("throws for a class instance as a table, because its methods are not own", () => {
     class Handlers {
       not_a_member() {

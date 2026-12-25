@@ -116,6 +116,24 @@ describe("matchErrorCode", () => {
     ).toThrow(/unhandled error code "USER_NOT_FOUND"/);
   });
 
+  it("throws for a table that only inherits its `_` catch-all", () => {
+    const table = Object.create({ _: () => "inherited" }) as {
+      _: () => string;
+    };
+
+    expect(() =>
+      matchErrorCode(
+        new StructuredError({
+          code: "USER_NOT_FOUND",
+          category: "CAT",
+          retryable: false,
+          message: "x",
+        }),
+        table,
+      ),
+    ).toThrow(/unhandled error code "USER_NOT_FOUND"/);
+  });
+
   it("treats codes that collide with Object.prototype as ordinary codes", () => {
     // Codes like "toString"/"valueOf"/"hasOwnProperty" are valid catalog codes,
     // but a prototype-chain lookup would resolve them to inherited Object methods

@@ -16,8 +16,9 @@ import {
   renderValue,
   type MessageFilter,
 } from "./cause-chain-render.js";
+import { ignoreRejection } from "./dropped-promise.js";
 import { rootCauseWalk, type CauseWalk } from "./cause-walk.js";
-import { isNativeError } from "./native-error.js";
+import { isNativeError, isReadableNativeError } from "./native-error.js";
 import {
   readMembers,
   readOwnEnumerableKeys,
@@ -370,7 +371,10 @@ export class BaseError<T extends string> extends Error {
   }
 
   static #applyMask(mask: RedactMask, value: unknown, key: string): unknown {
-    return typeof mask === "function" ? mask(value, key) : mask;
+    if (typeof mask !== "function") return mask;
+    const result = mask(value, key);
+    ignoreRejection(result);
+    return result;
   }
 
   /**
@@ -384,7 +388,8 @@ export class BaseError<T extends string> extends Error {
   ): (value: unknown, key: string) => unknown {
     if (typeof mask === "string") return () => mask;
     const context = BaseError.#newLogContext();
-    return (value, key) => serializeLogData(mask(value, key), context);
+    return (value, key) =>
+      serializeLogData(BaseError.#applyMask(mask, value, key), context);
   }
 
   /**
@@ -766,7 +771,7 @@ export class BaseError<T extends string> extends Error {
         const item = read.readable ? read.value : UNSERIALIZABLE_VALUE_MARKER;
         // Own fields describe the node. Error relationships belong in cause.
         // Nested data errors use a shallow diagnostic view in serializeLogData.
-        if (BaseError.#sameRealm(item) || isNativeError(item)) {
+        if (BaseError.#sameRealm(item) || isReadableNativeError(item)) {
           continue;
         }
         const data = serializeLogData(item, context);
