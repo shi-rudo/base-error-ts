@@ -50,6 +50,29 @@ describe("ValidationError", () => {
       expect(v.issues).toHaveLength(2);
     });
 
+    it("takes a list that is longer than an argument list can be", () => {
+      const issues = Array.from({ length: 500_000 }, () => ({ message: "a" }));
+
+      const v = new ValidationError("bad").addIssues(issues);
+
+      expect(v.issues).toHaveLength(500_000);
+    });
+
+    it("doubles the issues when it receives its own live list", () => {
+      const v = new ValidationError("bad", {
+        issues: [{ message: "a" }, { message: "b" }],
+      });
+
+      v.addIssues(v.issues);
+
+      expect(v.issues.map((issue) => issue.message)).toEqual([
+        "a",
+        "b",
+        "a",
+        "b",
+      ]);
+    });
+
     it("pre-populates from the constructor", () => {
       const v = new ValidationError("x", {
         issues: [{ message: "a", path: ["x"] }],
