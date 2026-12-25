@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../errors/dropped-promise.js";
 import { isRetryAfterSeconds } from "./problem-validation.js";
 import { copyFieldFaults } from "./field-faults.js";
 import type { PublicErrorCatalog } from "./PublicErrorCatalog.js";
@@ -134,7 +135,9 @@ function safeCall(
   onThrow: () => void,
 ): unknown {
   try {
-    return fn(error as never);
+    const result = fn(error as never);
+    ignoreRejection(result);
+    return result;
   } catch {
     onThrow();
     return undefined;

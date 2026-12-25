@@ -1,3 +1,4 @@
+import { ignoreRejection } from "../errors/dropped-promise.js";
 import type { LocalizedMessageSet } from "./LocalizedMessageSet.js";
 import { resolveByCodeThenPredicate } from "./error-resolution.js";
 import type { PredicateEntry } from "./error-resolution.js";
@@ -91,7 +92,8 @@ export class PublicErrorCatalog<TPublicCode extends string = string> {
 
   /**
    * Invokes the configured `OnProject` observer, swallowing any error so
-   * telemetry can never break projection totality. Called by `project`.
+   * telemetry can never break projection totality. That includes the rejection
+   * of an async observer. Called by `project`.
    */
   public observeProjection(
     error: unknown,
@@ -100,7 +102,8 @@ export class PublicErrorCatalog<TPublicCode extends string = string> {
   ): void {
     if (this.#onProject === undefined) return;
     try {
-      this.#onProject(error, view, outcome);
+      const result: unknown = this.#onProject(error, view, outcome);
+      ignoreRejection(result);
     } catch {
       // Telemetry must never break totality.
     }
