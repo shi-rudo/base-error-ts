@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defineErrors } from "../index.js";
+import { StructuredError, defineErrors } from "../index.js";
 import {
   definePublicErrors,
   project,
@@ -78,6 +78,42 @@ describe("a rejected promise from a consumer callback", () => {
       expect(() => Errors.fromJSON({ code: "USER_NOT_FOUND" })).toThrow(
         /returned a promise/,
       );
+    });
+
+    expect(unhandled).toEqual([]);
+  });
+
+  it.each([
+    [
+      "the log object",
+      (error: StructuredError<string, string>) => error.toLogObject(),
+    ],
+    ["toString", (error: StructuredError<string, string>) => error.toString()],
+  ])("does not escape from an async mask in %s", async (_name, render) => {
+    const error = new StructuredError({
+      code: "USER_NOT_FOUND",
+      category: "NOT_FOUND",
+      retryable: false,
+      message: "ada@example.com is missing",
+    }).redact(["message"], {
+      mask: () => Promise.reject(new Error("hash service down")),
+    });
+
+    const unhandled = await unhandledRejectionsOf(() => {
+      expect(JSON.stringify(render(error))).not.toContain("ada@example.com");
+    });
+
+    expect(unhandled).toEqual([]);
+  });
+
+  it("does not escape from a promise of another realm", async () => {
+    // A promise of another realm fails `instanceof Promise` in this one.
+    const foreign = Promise.reject(new Error("worker realm"));
+    Object.setPrototypeOf(foreign, null);
+    const catalog = definePublicErrors({ fallback, onProject: () => foreign });
+
+    const unhandled = await unhandledRejectionsOf(() => {
+      project(catalog, new Error("x"));
     });
 
     expect(unhandled).toEqual([]);
