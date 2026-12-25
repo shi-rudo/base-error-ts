@@ -325,6 +325,22 @@ describe("someCauseChain", () => {
   });
 });
 
+describe("someCauseChain: a match on an undefined node", () => {
+  const isUndefined = (value: unknown): boolean => value === undefined;
+
+  it("counts an undefined member of an aggregate", () => {
+    const aggregate = new AggregateError([undefined]);
+
+    expect(someCauseChain(aggregate, isUndefined, { aggregates: true })).toBe(
+      true,
+    );
+  });
+
+  it("counts a thrown undefined", () => {
+    expect(someCauseChain(undefined, isUndefined)).toBe(true);
+  });
+});
+
 describe("everyCauseChain", () => {
   it("returns true for empty chain", () => {
     const error = new Error("test");
