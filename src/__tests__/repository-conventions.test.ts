@@ -239,6 +239,17 @@ describe.skipIf(!insideGitCheckout)("workflow installs", () => {
     expect(npmInstalls.length).toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
+
+  it("runs a package through npx in an exact version only", () => {
+    const npxRuns = workflowCommands.filter(({ line }) => /\bnpx /.test(line));
+
+    const offenders = npxRuns
+      .filter(({ line }) => !/\bnpx (--?\S+ )*\S+@\d+\.\d+\.\d+\s/.test(line))
+      .map(({ place }) => place);
+
+    expect(npxRuns.length).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
 });
 
 describe.skipIf(!insideGitCheckout)("prose", () => {

@@ -130,5 +130,6 @@ jobs:
             exit 1
           fi
 
+      # This job can publish the package, so a new jsr is a deliberate bump.
       - name: Publish to JSR
-        run: npx --yes jsr publish
+        run: npx --yes jsr@0.16.1 publish
