@@ -443,6 +443,31 @@ describe("the Sentry setup", () => {
     expect(processed).not.toHaveProperty("contexts");
   });
 
+  it.each([
+    ["nothing", undefined],
+    ["a list", []],
+  ])(
+    "sends no raw message when redactWith returns %s",
+    async (_name, output) => {
+      const error = new StructuredError({
+        code: "USER_NOT_FOUND",
+        category: "NOT_FOUND",
+        retryable: false,
+        message: SECRET_MESSAGE,
+        cause: new Error(SECRET_CAUSE),
+      }).redactWith(() => output as unknown as Record<string, unknown>);
+
+      const { event } = await sentCapture((scope) =>
+        scope.captureException(error),
+      );
+
+      expect(namesAndValuesOf(event)).toEqual([
+        { type: undefined, value: "[No log node]" },
+        { type: undefined, value: "[No log node]" },
+      ]);
+    },
+  );
+
   it("keeps an event whose exceptions do not come from an error unchanged", async () => {
     const { event } = await sentCapture((scope) =>
       scope.captureEvent({

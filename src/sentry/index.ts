@@ -186,8 +186,9 @@ export function beforeSend<E extends SentryEvent>(
   const exceptions = event.exception?.values;
   const error = reportedError(hint.originalException);
   if (exceptions === undefined || error === undefined) return event;
+  // A log object that is no record gives no name and no message, so each
+  // exception gets the placeholder or the marker instead of its raw text.
   const logObject = logObjectOf(error);
-  if (!isLogNode(logObject)) return event;
   const root: Position = { node: logObject, error };
   const positions = positionsById(exceptions, root);
   for (const exception of exceptions) {
