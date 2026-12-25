@@ -806,7 +806,8 @@ export function defineErrors(
       }
       const key = keyByCode.get(error.code);
       const handler =
-        (key === undefined ? undefined : ownCase(cases, key)) ?? cases._;
+        (key === undefined ? undefined : ownCase(cases, key)) ??
+        ownCase(cases, "_");
 
       if (!handler) {
         throw new Error(

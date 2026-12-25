@@ -389,7 +389,7 @@ export function matchErrorCode<
     LiteralCodeHandlers<E, LiteralCode, Names>,
 ): HandlerResult<C> {
   const table = cases as Record<string, ((error: E) => unknown) | undefined>;
-  const handler = ownCase(table, error.code) ?? table._;
+  const handler = ownCase(table, error.code) ?? ownCase(table, "_");
 
   if (!handler) {
     throw new Error(
