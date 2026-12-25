@@ -468,6 +468,23 @@ describe("the Sentry setup", () => {
     },
   );
 
+  it("writes the placeholder value when redactWith drops the name and the message", async () => {
+    const error = new StructuredError({
+      code: "USER_NOT_FOUND",
+      category: "NOT_FOUND",
+      retryable: false,
+      message: SECRET_MESSAGE,
+    }).redactWith(({ code, category }) => ({ code, category }));
+
+    const { event } = await sentCapture((scope) =>
+      scope.captureException(error),
+    );
+
+    expect(namesAndValuesOf(event)).toEqual([
+      { type: undefined, value: "[No log node]" },
+    ]);
+  });
+
   it("keeps an event whose exceptions do not come from an error unchanged", async () => {
     const { event } = await sentCapture((scope) =>
       scope.captureEvent({

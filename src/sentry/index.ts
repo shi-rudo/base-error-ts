@@ -136,6 +136,11 @@ const NO_LOG_NODE_VALUE = "[No log node]";
 function writeNode(exception: SentryException, node: unknown): void {
   exception.type = isLogNode(node) ? textOf(node.name) : undefined;
   exception.value = isLogNode(node) ? textOf(node.message) : textOf(node);
+  keepException(exception);
+}
+
+/** Gives an exception without a type and a value the placeholder value. */
+function keepException(exception: SentryException): void {
   if (exception.type === undefined && exception.value === undefined) {
     exception.value = NO_LOG_NODE_VALUE;
   }
@@ -165,6 +170,7 @@ function writePolicyChanges(
   if (message !== textOf(readProperty(position?.error, "message"))) {
     exception.value = message;
   }
+  keepException(exception);
 }
 
 /**
