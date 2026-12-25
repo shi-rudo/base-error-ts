@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 
 // Runs the runtime-pure test suite on the real Workers runtime (workerd via
 // miniflare), to catch edge incompatibilities that Node accepts. Eight files
