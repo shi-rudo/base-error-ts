@@ -44,3 +44,15 @@ export function isNativeError(value: unknown): value is Error {
     return false;
   }
 }
+
+/**
+ * {@link isNativeError} for a caller that must not throw. The prototype read
+ * throws for a revoked Proxy, and such a value is no error.
+ */
+export function isReadableNativeError(value: unknown): value is Error {
+  try {
+    return isNativeError(value);
+  } catch {
+    return false;
+  }
+}

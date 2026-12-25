@@ -17,7 +17,7 @@ import {
   readOwnEnumerableKeys,
   readProperty,
 } from "../errors/guarded-read.js";
-import { isNativeError } from "../errors/native-error.js";
+import { isReadableNativeError } from "../errors/native-error.js";
 import { MAX_LOG_NODES } from "../errors/walker-bounds.js";
 
 /** The parts of a Sentry exception that the setup reads and writes. */
@@ -44,15 +44,6 @@ type LogNode = Record<string, unknown>;
  */
 type Position = { readonly node: unknown; readonly error: unknown };
 
-/** `isNativeError` reads the prototype first, and a Proxy can throw there. */
-function isErrorValue(value: unknown): value is Error {
-  try {
-    return isNativeError(value);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * The error that Sentry builds the exception of an event from. For an error,
  * that is the error itself. For an object, Sentry takes its first own
@@ -60,11 +51,11 @@ function isErrorValue(value: unknown): value is Error {
  * exception from Sentry, and the value carries no policy.
  */
 function reportedError(original: unknown): Error | undefined {
-  if (isErrorValue(original)) return original;
+  if (isReadableNativeError(original)) return original;
   if (typeof original !== "object" || original === null) return undefined;
   for (const key of readOwnEnumerableKeys(original, MAX_LOG_NODES)) {
     const value = readProperty(original, key);
-    if (isErrorValue(value)) return value;
+    if (isReadableNativeError(value)) return value;
   }
   return undefined;
 }

@@ -17,7 +17,7 @@ import {
   type MessageFilter,
 } from "./cause-chain-render.js";
 import { rootCauseWalk, type CauseWalk } from "./cause-walk.js";
-import { isNativeError } from "./native-error.js";
+import { isNativeError, isReadableNativeError } from "./native-error.js";
 import {
   readMembers,
   readOwnEnumerableKeys,
@@ -766,7 +766,7 @@ export class BaseError<T extends string> extends Error {
         const item = read.readable ? read.value : UNSERIALIZABLE_VALUE_MARKER;
         // Own fields describe the node. Error relationships belong in cause.
         // Nested data errors use a shallow diagnostic view in serializeLogData.
-        if (BaseError.#sameRealm(item) || isNativeError(item)) {
+        if (BaseError.#sameRealm(item) || isReadableNativeError(item)) {
           continue;
         }
         const data = serializeLogData(item, context);
