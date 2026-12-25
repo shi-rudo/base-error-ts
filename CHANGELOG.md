@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- **An async `onProject` that rejects no longer ends the Node process.** The rejection was unhandled, although the guide says that an observer cannot break `project`. The library now handles it. The same holds for the promise of an async `projectDetails` and of an async `details` schema in `Catalog.fromJSON`. The results stay the same: `toProblem` omits such `details`, and `fromJSON` throws.
+- **An async `onProject` that rejects no longer ends the Node process.** The rejection was unhandled, although the guide says that an observer cannot break `project`. The library now handles it. The same holds for an async `projectDetails`, an async function mask, and an async `details` schema in `Catalog.fromJSON`. The results stay the same: `toProblem` omits such `details`, the log writes `{}` for such a mask, and `fromJSON` throws.
 
 - **`ValidationError.addIssues` takes a list of any length.** On Node, a list of about 125,000 issues threw a `RangeError`, and that error replaced the validation error.
 
@@ -14,7 +14,7 @@
 
 - **`matchErrorCode` and `Catalog.match` run only an own `_` catch-all.** A `_` handler that the table inherits ran, although only an own property counts as a handler. Such a table now throws. Write the table as an object literal.
 
-- **The Sentry `beforeSend` sends no raw message when the log object is no record.** A `redactWith` callback in JavaScript can return nothing. The event then kept the raw message of the error and of each cause. Now each exception gets the value `[No log node]`.
+- **The Sentry `beforeSend` sends no raw message when the log object is no record.** A `redactWith` callback in JavaScript can return nothing. The event then kept the raw message of the error and of each cause. Now each exception gets the value `[No log node]`. An exception whose record has no name and no message gets it too.
 
 ## 10.0.1 - 2026-12-13
 

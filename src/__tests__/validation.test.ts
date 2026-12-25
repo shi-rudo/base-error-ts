@@ -51,11 +51,13 @@ describe("ValidationError", () => {
     });
 
     it("takes a list that is longer than an argument list can be", () => {
-      const issues = Array.from({ length: 500_000 }, () => ({ message: "a" }));
+      const issues = Array.from({ length: 1_000_000 }, () => ({
+        message: "a",
+      }));
 
       const v = new ValidationError("bad").addIssues(issues);
 
-      expect(v.issues).toHaveLength(500_000);
+      expect(v.issues).toHaveLength(1_000_000);
     });
 
     it("doubles the issues when it receives its own live list", () => {
