@@ -1,0 +1,15 @@
+# The workflows pin each action to a commit, so an update needs a pull request.
+# One pull request per month holds all of them. The npm packages are not listed
+# here: the lockfile gets its updates by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci

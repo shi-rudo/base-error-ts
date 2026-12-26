@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,10 +7,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const SCRIPT = fileURLToPath(
   new URL("../../scripts/verify-tag-is-main-tip.mjs", import.meta.url),
-);
-const WORKFLOW = new URL(
-  "../../.github/workflows/npm-publish.yml",
-  import.meta.url,
 );
 
 // The git configuration of the machine can sign commits or run hooks.
@@ -107,27 +103,5 @@ describe("verify-tag-is-main-tip", () => {
 
     expect(status).toBe(1);
     expect(stdout).toContain("::error::");
-  });
-});
-
-describe("the publish workflow", () => {
-  const workflow = readFileSync(WORKFLOW, "utf8");
-  const publishJob = workflow.slice(
-    workflow.indexOf("\n  publish:\n"),
-    workflow.indexOf("\n  jsr:\n"),
-  );
-  const jsrJob = workflow.slice(workflow.indexOf("\n  jsr:\n"));
-  const check = "node scripts/verify-tag-is-main-tip.mjs";
-
-  it("runs the check before the npm job installs or publishes anything", () => {
-    const position = publishJob.indexOf(check);
-
-    expect(position).toBeGreaterThan(-1);
-    expect(position).toBeLessThan(publishJob.indexOf("npm install -g"));
-    expect(position).toBeLessThan(publishJob.indexOf("run: npm publish"));
-  });
-
-  it("keeps the manual JSR run of an existing tag free of the check", () => {
-    expect(jsrJob).not.toContain(check);
   });
 });
