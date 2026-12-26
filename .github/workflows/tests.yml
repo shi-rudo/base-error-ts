@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   # The commit-msg hook in .beads/hooks runs only where core.hooksPath points
   # to it, so this job runs the same hook on every commit of a pull request.

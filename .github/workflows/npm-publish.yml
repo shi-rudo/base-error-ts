@@ -26,44 +26,33 @@ on:
         required: true
         type: string
 
+# A dev dependency runs its code during the install, the tests and the build. So
+# the build job holds no write permission, and each job that holds one installs
+# no dev dependency. workflows.test.ts lists what such a job can run.
 permissions:
-  # write: the workflow creates the GitHub Release for the tag.
-  contents: write
-  # Required for OIDC. Without it npm cannot verify the workflow's identity.
-  id-token: write
+  contents: read
 
 jobs:
-  publish:
+  # A tag push does not trigger the Tests workflow, so this job is the gate that
+  # stands between a bad commit and the registries.
+  build:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - name: Use Node.js 24.x
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24.x
-          registry-url: https://registry.npmjs.org
 
       # If a pull request reaches main after the tag, this step fails and the
-      # job publishes nothing. Set the tag again on the new tip.
+      # workflow publishes nothing. Set the tag again on the new tip.
       - name: Check that the tag is the tip of main
         run: node scripts/verify-tag-is-main-tip.mjs
-
-      # Trusted Publishing needs npm 11.5.1 or later. The step does not rely
-      # on the npm that the Node.js release bundles. This job can publish the
-      # package, so a new npm is a deliberate bump, not a side effect of a run.
-      - name: Use a publish-capable npm
-        run: npm install -g npm@12.2.3
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          run_install: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
 
       # A tag that disagrees with the manifest publishes a version nobody
       # tagged. Fail here rather than on the registry. The skill ships in
@@ -81,15 +70,91 @@ jobs:
             exit 1
           fi
 
-      # `prepublishOnly` runs `pnpm build`, which is typecheck + tests + lint +
-      # tsup. A tag push does not trigger the Tests workflow, so this is the
-      # gate that stands between a bad commit and the registry.
-      - name: Publish
-        run: npm publish
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
 
-      # The tag's CHANGELOG.md section becomes the notes, so the changelog
-      # stays the single owner of the release notes. Runs after the npm
-      # publish: a notes failure must not block the registry, only this step.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Typecheck, tests, lint, tsup and the doc links. The publish job skips
+      # `prepublishOnly`, so this step is the only gate.
+      - name: Build package
+        run: pnpm build
+
+      # Only dist, not a tarball. npm takes settings such as a proxy from the
+      # publishConfig of the manifest in a tarball. So a tarball from this job
+      # could redirect the token of the publish job or name another version.
+      - name: Hand dist to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  # Everything in the package except dist comes from the checkout of the tag.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required for OIDC. Without it npm cannot verify the workflow's identity.
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js 24.x
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.x
+          registry-url: https://registry.npmjs.org
+
+      # Trusted Publishing needs npm 11.5.1 or later. The step does not rely
+      # on the npm that the Node.js release bundles. This job can publish the
+      # package, so a new npm is a deliberate bump, not a side effect of a run.
+      - name: Use a publish-capable npm
+        run: npm install -g npm@12.2.3
+
+      # "Re-run failed jobs" starts this job without the build job, and main can
+      # have moved since then.
+      - name: Check again that the tag is the tip of main
+        run: node scripts/verify-tag-is-main-tip.mjs
+
+      # After this step the job runs npm only, and no file of dist.
+      - name: Take dist from the build job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      # Without the flag, `prepublishOnly` would run the build in this job.
+      - name: Publish
+        run: npm publish --ignore-scripts
+
+  # The tag's CHANGELOG.md section becomes the notes, so the changelog stays the
+  # single owner of the release notes. Runs after the npm publish: a notes
+  # failure must not block a registry, only this job.
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      # write: the job creates the GitHub Release for the tag.
+      contents: write
+
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js 24.x
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24.x
+
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,9 +162,9 @@ jobs:
           node scripts/changelog-section.mjs "${GITHUB_REF_NAME#v}" > release-notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest --title "$GITHUB_REF_NAME" --notes-file release-notes.md
 
-  # Waits for the npm job, because its prepublishOnly is the gate that tests
-  # the tag. A failed JSR publish then re-runs alone with "Re-run failed jobs".
-  # A manual run skips the npm job and publishes the tag that it names.
+  # Waits for the npm job, which waits for the gate in the build job. A failed
+  # JSR publish then re-runs alone with "Re-run failed jobs". A manual run skips
+  # the build and the npm job, and publishes the tag that it names.
   jsr:
     needs: publish
     if: ${{ !cancelled() && (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.publish.result == 'skipped')) }}
@@ -114,6 +179,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ env.TAG }}
+          persist-credentials: false
 
       - name: Use Node.js 24.x
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
@@ -130,6 +196,7 @@ jobs:
             exit 1
           fi
 
-      # This job can publish the package, so a new jsr is a deliberate bump.
+      # This job can publish the package, so a new jsr is a deliberate bump. jsr
+      # asks for a range of node-stream-zip, so the command names that one too.
       - name: Publish to JSR
-        run: npx --yes jsr@0.16.1 publish
+        run: npx --yes --package jsr@0.16.1 --package node-stream-zip@1.17.0 jsr publish
