@@ -204,9 +204,12 @@ describe.skipIf(!insideGitCheckout)("package manifests", () => {
   });
 });
 
+const workflowFiles = files.filter((path) =>
+  /^\.github\/workflows\/.*\.ya?ml$/.test(path),
+);
+
 describe.skipIf(!insideGitCheckout)("workflow installs", () => {
-  const workflowCommands = files
-    .filter((path) => /^\.github\/workflows\/.*\.ya?ml$/.test(path))
+  const workflowCommands = workflowFiles
     .flatMap((path) =>
       readRepositoryFile(path)
         .split("\n")
@@ -248,6 +251,26 @@ describe.skipIf(!insideGitCheckout)("workflow installs", () => {
       .map(({ place }) => place);
 
     expect(npxRuns.length).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
+  });
+
+  // The owner of an action can move a tag, but not a commit. The comment
+  // names the version for the reader, and Dependabot updates both.
+  it("pins every action to a commit and names its version", () => {
+    const actions = workflowCommands.filter(({ line }) =>
+      /\buses:\s*(?!\.\/)/.test(line),
+    );
+
+    const offenders = actions
+      .filter(
+        ({ line }) =>
+          !/\buses: [\w.-]+\/[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(
+            line,
+          ),
+      )
+      .map(({ place }) => place);
+
+    expect(actions.length).toBeGreaterThan(0);
     expect(offenders).toEqual([]);
   });
 });
